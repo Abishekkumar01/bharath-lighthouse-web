@@ -1,7 +1,8 @@
 'use client';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import GallerySphere, { type SphereControl, type SphereLayout } from './GallerySphere';
 import Lightbox from './Lightbox';
+import PhoneReel from './PhoneReel';
 import { audio } from '@/lib/audio';
 import { CHAPTERS, MOMENTS, chapterOf, type Chapter, type Moment } from './data';
 
@@ -42,9 +43,11 @@ export default function Gallery({ n = '04' }: { n?: string }) {
   const control = useRef<SphereControl | null>(null);
   const touched = useRef(0);
   const chipsRef = useRef<HTMLDivElement>(null);
-  // phones and tablets: far fewer tiles (each photo sits on the sphere twice, on opposite sides) walked in order, so nothing repeats on screen
-  const [phone, setPhone] = useState(false);
-  useEffect(() => {
+  // below 1024px the sphere is not built at all: the photos run as a swipe reel with a filmstrip (PhoneReel), drawn by
+  // the browser with no WebGL. Unknown until the page is live in a browser, so the server sends the reel's markup
+  // (hidden above 1024px by CSS) and the sphere is added only where it will be seen.
+  const [phone, setPhone] = useState<boolean | null>(null);
+  useLayoutEffect(() => {
     const mq = window.matchMedia('(max-width: 1023px)'); const on = () => setPhone(mq.matches);
     on(); mq.addEventListener('change', on); return () => mq.removeEventListener('change', on);
   }, []);
@@ -59,6 +62,7 @@ export default function Gallery({ n = '04' }: { n?: string }) {
     // a soft tick when the visitor brought this photo forward (autoplay stays silent)
     if (performance.now() - touched.current < 4000) audio.hover();
   }, []);
+  const onReel = useCallback((i: number) => setActive(i), []);
   const onItemClick = useCallback((_: Moment, i: number) => setLb(i), []);
   const pick = (f: Filter, el?: HTMLElement) => {
     // the chosen chip slides to the middle of its row (phones: the row scrolls sideways)
@@ -72,12 +76,8 @@ export default function Gallery({ n = '04' }: { n?: string }) {
   return (
     <section id="gallery" className="g-section scroll-mt-16" aria-label="Gallery" onPointerDown={() => { touched.current = performance.now(); }} onKeyDown={() => { touched.current = performance.now(); }}>
       <div className="g-bg" aria-hidden />
-      <GallerySphere
+      {phone === false && <GallerySphere
         items={items}
-        count={phone ? items.length * Math.max(2, Math.ceil(9 / Math.max(1, items.length))) : undefined}
-        sequence={phone}
-        tileSize={phone ? 0.92 : undefined}
-        autoplay={phone ? 3 : undefined}
         controlRef={control}
         reserveTop={reserveTop}
         label="Gallery"
@@ -86,7 +86,7 @@ export default function Gallery({ n = '04' }: { n?: string }) {
         renderOverlay={(it, i, moving, layout) => (
           <Caption it={it} index={i} total={items.length} moving={moving} layout={layout} onOpen={() => setLb(i)} onStep={step} />
         )}
-      />
+      />}
       <div className="g-fade g-fade-t" aria-hidden />
       <div className="g-fade g-fade-b" aria-hidden />
 
@@ -107,6 +107,8 @@ export default function Gallery({ n = '04' }: { n?: string }) {
           ))}
         </div>
       </header>
+
+      <PhoneReel items={items} live={phone === true} paused={lb !== null} onActive={onReel} onOpen={setLb} />
 
       <div className="g-foot">
         <p className="g-hint hud">Drag to explore <span className="text-[var(--line-2)]">·</span> Click the photo to open <span className="text-[var(--line-2)]">·</span> ← → to step</p>
