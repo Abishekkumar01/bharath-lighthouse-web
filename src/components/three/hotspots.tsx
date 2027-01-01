@@ -110,6 +110,7 @@ export function HotspotLayer({ defs }: { defs: HotspotDef[] }) {
           key={d.id}
           ref={(el) => { refs.current[i] = el; }}
           className="hotspot"
+          data-id={d.id}
           data-active={open?.id === d.id ? 1 : 0}
           style={{ opacity: 0, pointerEvents: 'none' }}
           onClick={() => toggle(d)}

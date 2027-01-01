@@ -71,7 +71,23 @@ html:not([data-intro-glow]):not([data-fog]) .tri-rad i { --tk: 0; transition-dur
 
 /* phones and tablets scroll the film, they do not point at it: the model's markers (which sat on top of the
    copy) and the hint that points at them are left out */
-@media (max-width: 1279px) { .hotspot, .hs-panel, .beat.gpu-beat .beat-note { display: none !important; } }
+@media (max-width: 1279px) { .hotspot:not([data-id^="gpu-"]), .beat.gpu-beat .beat-note { display: none !important; } }
+/* the one exception: the tray close-up has room around it, so its four markers stay, each with its name, and a
+   tap opens the detail as a sheet along the bottom of the screen */
+@media (max-width: 1279px) {
+  .hotspot[data-id^="gpu-"] { gap: 8px; margin: -11px 0 0 -11px; }
+  .hotspot[data-id^="gpu-"] .hs-ring { width: 22px; height: 22px; background: rgba(4,5,7,.6); }
+  .hotspot[data-id^="gpu-"] .hs-ring::before { inset: -5px; }
+  .hotspot[data-id^="gpu-"] .hs-label { display: inline; opacity: 1; transform: none; font-size: 12px; padding: 3px 9px 4px; border-radius: 999px;
+    background: rgba(5,8,14,.74); box-shadow: inset 0 0 0 1px rgba(169,214,255,.2); }
+  .hotspot[data-id^="gpu-"] .hs-n { display: none; }
+  /* two names read to the left of their marker and two to the right, so none overlaps or runs off the screen */
+  .hotspot[data-id="gpu-cooling"], .hotspot[data-id="gpu-fabric"] { flex-direction: row-reverse; margin-left: 0; translate: calc(-100% + 11px) 0; }
+  .hs-panel { left: 14px !important; right: 14px; top: auto !important; bottom: calc(14px + env(safe-area-inset-bottom)); width: auto !important; max-width: 520px; margin-inline: auto;
+    border-radius: 16px; padding: 18px 20px 20px; }
+}
+/* phones: a long two-part title holds to its two lines */
+@media (max-width: 599px) { .title-c.two-line { font-size: clamp(17px, 5.3vw, 24px); white-space: nowrap; letter-spacing: .015em; } }
 
 /* tablets held upright, and windows dragged narrow: the copy keeps a readable measure instead of running the
    full width, and the type steps up from phone size */
@@ -187,3 +203,7 @@ html:not([data-intro-glow]):not([data-fog]) .tri-rad i { --tk: 0; transition-dur
   /* squarer screens: the town fills the width, so its title stands low on the left, under the core campus and clear of it */
   .beat.side.fx-beat { top: auto; bottom: 15vh; width: 400px; }
 }
+
+/* tablets: the tray markers take the place of the sentence under the two cards */
+@media (min-width: 768px) and (max-width: 1279px) { .beat.gpu-beat .body-c { display: none; } }
+@media (max-width: 1279px) { .hs-panel { background: #0a0d14; box-shadow: 0 -18px 48px rgba(0,0,0,.6); } }

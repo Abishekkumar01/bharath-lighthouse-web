@@ -164,7 +164,7 @@ export default function Home() {
           </Beat>
           <Beat chapter="hero" from={0.73} to={0.93} className={`${centre} scrim top-1/2 -translate-y-1/2`}>
             <Ln i={0}><Cap n="01.3" center>The framework</Cap></Ln>
-            <Ln i={1} as="h2" className="title-c mt-6">From digital government<br />to intelligent government</Ln>
+            <Ln i={1} as="h2" className="title-c two-line mt-6">From digital government<br />to intelligent government</Ln>
             <Ln i={2} className="body-c mx-auto mt-6 max-w-[660px]">A State-level framework for responsible, sovereign and department-specific AI adoption.</Ln>
             <Ln i={3} className="body-c mx-auto mt-3 max-w-[600px]">In practice, officers find files, draft replies and track work faster, while every record stays under government control.</Ln>
           </Beat>
