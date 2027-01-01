@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useApp, scrollState } from '@/lib/store';
 import { audio } from '@/lib/audio';
 import { CONTACT } from '@/content/site';
-import { RAIL } from '@/components/home/ChapterRail';
+import { useRail } from '@/components/home/ChapterRail';
 
 export function SoundButton({ compact }: { compact?: boolean } = {}) {
   const on = useApp((s) => s.soundOn);
@@ -29,6 +29,7 @@ export function SoundButton({ compact }: { compact?: boolean } = {}) {
 function Progress() {
   const segs = useRef<(HTMLSpanElement | null)[]>([]);
   const chapter = useApp((s) => s.chapter);
+  const RAIL = useRail();
   useEffect(() => {
     let id = 0;
     const loop = () => {
@@ -43,7 +44,7 @@ function Progress() {
     };
     id = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(id);
-  }, []);
+  }, [RAIL]);
   const idx = Math.max(0, RAIL.findIndex((c) => c.id === chapter));
   return (
     <div className="fb-progress">

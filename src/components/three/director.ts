@@ -18,17 +18,24 @@ export const ease = (t: number) => 1 - Math.pow(1 - clamp(t), 3);
    07 impact      the whole network, with outcomes and clients
    08 close       the mark assembles; begin
    ------------------------------------------------------------------ */
-export const CHAPTERS = ['hero', 'bharat', 'foundation', 'governance', 'compute', 'network', 'impact', 'close'] as const;
-export type ChapterId = (typeof CHAPTERS)[number];
+/** Preview of the AI-factory chapter (between Impact and the close): only with ?factory in the address. */
+export const FACTORY = typeof window !== 'undefined' && new URLSearchParams(location.search).has('factory');
+export type ChapterId = 'hero' | 'bharat' | 'foundation' | 'governance' | 'compute' | 'network' | 'impact' | 'factory' | 'close';
+export const CHAPTERS: readonly ChapterId[] = FACTORY
+  ? ['hero', 'bharat', 'foundation', 'governance', 'compute', 'network', 'impact', 'factory', 'close']
+  : ['hero', 'bharat', 'foundation', 'governance', 'compute', 'network', 'impact', 'close'];
 export type WorldId = 'ring' | 'india' | 'soudha' | 'core' | 'compute' | 'network' | 'logo';
 export const WORLDS: WorldId[] = ['ring', 'india', 'soudha', 'core', 'compute', 'network', 'logo'];
 
 /** which 3D world each chapter shows */
 export const WORLD_OF: Record<ChapterId, WorldId> = {
-  hero: 'ring', bharat: 'india', foundation: 'soudha', governance: 'core', compute: 'compute', network: 'network', impact: 'network', close: 'logo',
+  hero: 'ring', bharat: 'india', foundation: 'soudha', governance: 'core', compute: 'compute', network: 'network', impact: 'network', factory: 'network', close: 'logo',
 };
 
-type Key = [number, [number, number, number], [number, number, number], number?];
+export type Key = [number, [number, number, number], [number, number, number], number?];
+
+/** The factory chapter's camera path, filled in by NetworkWorld (it follows the terrain, which that file owns). */
+export const FACTORY_KEYS: { wide: Key[] | null; tall: Key[] | null } = { wide: null, tall: null };
 
 /** Camera keyframes per chapter: [r, position, target, fov?] */
 export const CAMERA: Record<ChapterId, Key[]> = {
@@ -118,6 +125,11 @@ export const CAMERA: Record<ChapterId, Key[]> = {
     [0.2, [-38, 74, 156], [-40, 2, -4], 44],
     [0.48, [-22, 60, 160], [-26, 2, -8], 45],
     [0.64, [0, 54, 162], [0, 2, -10], 46],
+    [1, [0, 70, 186], [0, 0, -22], 46],
+  ],
+  // preview only; the real path comes from FACTORY_KEYS (this holds the last frame of Impact until it is set)
+  factory: [
+    [0, [0, 70, 186], [0, 0, -22], 46],
     [1, [0, 70, 186], [0, 0, -22], 46],
   ],
   // the mark sits in the upper half of the frame, clear of the closing line and buttons
@@ -260,7 +272,7 @@ const VEILS: { at: ChapterId; edge: 'start' | 'end'; len: number }[] = [
   { at: 'compute', edge: 'start', len: BLINK },
   { at: 'compute', edge: 'end', len: BLINK },
   { at: 'network', edge: 'start', len: BLINK },
-  { at: 'impact', edge: 'end', len: BLINK * 1.3 },
+  { at: FACTORY ? 'factory' : 'impact', edge: 'end', len: BLINK * 1.3 },
   { at: 'close', edge: 'start', len: BLINK * 1.3 },
 ];
 
@@ -306,8 +318,10 @@ export function updateDirector() {
   const r = clamp(director.rOf[active]);
   director.r = r;
   director.world = WORLD_OF[active];
-  const keys = active === 'hero' ? heroKeys(innerWidth / Math.max(1, innerHeight)) : CAMERA[active];
-  director.fov = (TOUCH ? sampleFlow : sampleKeys)(keys, r, director.pos, director.target);
+  let keys = active === 'hero' ? heroKeys(innerWidth / Math.max(1, innerHeight)) : CAMERA[active];
+  if (active === 'factory' && FACTORY_KEYS.wide) keys = isTallFrame(innerWidth / Math.max(1, innerHeight)) && FACTORY_KEYS.tall ? FACTORY_KEYS.tall : FACTORY_KEYS.wide;
+  // (the factory preview travels as one flowing curve on every device: its path has many keys, and easing to rest at each would stop and start)
+  director.fov = (TOUCH || active === 'factory' ? sampleFlow : sampleKeys)(keys, r, director.pos, director.target);
   let veil = 0;
   for (const v of VEILS) {
     if (v.at !== active) continue;
@@ -318,3 +332,6 @@ export function updateDirector() {
   director.veil = veil;
   return director;
 }
+
+// dev only: lets a test read where the camera is asked to be
+if (process.env.NODE_ENV !== 'production' && typeof window !== 'undefined') Object.assign(window, { __director: director });

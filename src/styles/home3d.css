@@ -166,3 +166,20 @@ html:not([data-intro-glow]):not([data-fog]) .tri-rad i { --tk: 0; transition-dur
 @media (max-aspect-ratio: 4/5) and (max-width: 1023px) {
   .beat.who-beat { top: auto !important; bottom: max(8vh, 56px); }
 }
+
+/* the AI-factory preview's words: one soft pool with no edge behind them, on every screen, so nothing reads as a box
+   against the dusk sky (the doubled class outranks the per-layout backings above and in globals.css) */
+.beat.fx-beat.fx-beat::before { content: ''; position: absolute; inset: -96px -84px; z-index: -1; pointer-events: none; transform: none;
+  background: radial-gradient(closest-side, rgba(3,5,10,.86), rgba(3,5,10,.66) 46%, rgba(3,5,10,.3) 74%, rgba(3,5,10,0)); }
+@media (max-width: 1023px) and (orientation: portrait) {
+  /* upright phones and tablets: the factory's title stands in the sky above it */
+  .beat.side.fx-beat { top: max(84px, 13vh); }
+}
+@media (min-width: 1024px) {
+  /* laptops: the last words stand in the left third, clear of the stream that runs out of the frame */
+  .beat.fx-last .cap.center { justify-content: flex-start; }
+}
+@media (min-width: 1024px) and (max-aspect-ratio: 3/2) {
+  /* squarer screens: the town fills the width, so its title stands low on the left, under the core campus and clear of it */
+  .beat.side.fx-beat { top: auto; bottom: 15vh; width: 400px; }
+}

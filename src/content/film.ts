@@ -50,3 +50,15 @@ export const GOV_LEADS: LeadDef[] = [
     ],
   },
 ];
+
+/** The seven sites of the valley (chapter 06), in the order the light reaches them: the name written in the film,
+ *  and the line under it in the list beside the film. Change a name here and both follow. */
+export const SITES: [string, string][] = [
+  ['Energy', 'Generation, distribution, collections'],
+  ['Water resources', 'Reservoirs, irrigation, supply'],
+  ['Agriculture', 'Schemes, advisories, outreach'],
+  ['Health', 'Services, programmes, records'],
+  ['Education', 'Institutions, outcomes, planning'],
+  ['Revenue', 'Land records, registration, collections'],
+  ['Citizen services', 'Grievances and requests, by voice and text'],
+];

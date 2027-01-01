@@ -7,7 +7,8 @@ import ChapterRail from './ChapterRail';
 import Loader from './Loader';
 import { useApp, scrollState } from '@/lib/store';
 import { HotspotLayer } from '@/components/three/hotspots';
-import { GOV_LEADS, HOTSPOTS } from '@/content/film';
+import { GOV_LEADS, HOTSPOTS, SITES } from '@/content/film';
+import { FACTORY } from '@/components/three/director';
 import { LeaderLayer } from '@/components/three/leaders';
 import { LAYER_AT0, LAYER_STEP, pathStepR } from '@/components/three/govSchedule';
 import { TimedSteps } from './TimedSteps';
@@ -103,6 +104,9 @@ const sideR = 'side left-7 right-7 top-[22vh] lg:left-auto lg:right-14 lg:w-[420
 
 export default function Home() {
   useSections();
+  // preview (?factory): one more chapter between Impact and the close. Set after mount, so the server's page is unchanged
+  const [fx, setFx] = useState(false);
+  useEffect(() => { if (FACTORY) setFx(true); }, []);
   useFooterHandoff();
   const entered = useApp((s) => s.entered);
   useEffect(() => { document.documentElement.dataset.home = '1'; return () => { delete document.documentElement.dataset.home; }; }, []);
@@ -343,15 +347,7 @@ export default function Home() {
           <Beat chapter="network" from={0.56} to={0.8} className={`${sideL} fit`}>
             <Ln i={0}><Cap n="06.2">Every department, connected</Cap></Ln>
             <div className="fit-list mt-6">
-              <Steps chapter="network" from={0.585} to={0.775} items={[
-                ['Energy', 'Generation, distribution, collections'],
-                ['Water resources', 'Reservoirs, irrigation, supply'],
-                ['Agriculture', 'Schemes, advisories, outreach'],
-                ['Health', 'Services, programmes, records'],
-                ['Education', 'Institutions, outcomes, planning'],
-                ['Revenue', 'Land records, registration, collections'],
-                ['Citizen services', 'Grievances and requests, by voice and text'],
-              ]} />
+              <Steps chapter="network" from={0.585} to={0.775} items={SITES} />
             </div>
           </Beat>
           <Beat chapter="network" from={0.83} to={0.98} className={`${centre} scrim bottom-[13vh]`}>
@@ -387,11 +383,33 @@ export default function Home() {
         </div>
       </Chapter>
 
+      {/* 08 · AI FACTORY (preview, ?factory): the camera follows the northern stream upstream to its source */}
+      {fx && (
+        <Chapter id="factory" vh={640}>
+          <div className={wrap}>
+            <Beat chapter="factory" from={0.33} to={0.5} fade={0.04} className="fx-beat left-1/2 top-[15vh] w-[88vw] -translate-x-1/2 text-center lg:left-auto lg:right-[6vw] lg:top-[19vh] lg:w-[560px] lg:translate-x-0">
+              <Ln i={0}><Cap center>The source</Cap></Ln>
+              <Ln i={1} as="h2" className="title-c mt-5">Follow the light<br />to where it begins</Ln>
+            </Beat>
+            <Beat chapter="factory" from={0.635} to={0.755} fade={0.03} className={`${sideL} fx-beat`}>
+              <Ln i={0}><Cap n="08">AI Factory</Cap></Ln>
+              <Ln i={1} as="h2" className="title-c mt-4">The Bharath Lighthouse<br />AI Factory</Ln>
+              <Ln i={2} className="body-c mt-3">Where every department&apos;s model is trained, fine-tuned and served, inside a government-controlled boundary in India.</Ln>
+            </Beat>
+            <Beat chapter="factory" from={0.9} to={0.995} fade={0.03} className="fx-beat fx-last left-1/2 bottom-[7vh] w-[min(860px,88vw)] -translate-x-1/2 text-center lg:left-[56px] lg:bottom-[13vh] lg:w-[480px] lg:translate-x-0 lg:text-left xl:left-[220px]">
+              <Ln i={0}><Cap n="08.1" center>One source</Cap></Ln>
+              <Ln i={1} as="h2" className="title-c mt-6">Built here.<br />Carried to the whole State.</Ln>
+              <Ln i={2} className="body-c mx-auto mt-6 max-w-[600px] lg:mx-0 lg:max-w-[440px]">Every proven component leaves as a State building block for the next department.</Ln>
+            </Beat>
+          </div>
+        </Chapter>
+      )}
+
       {/* 08 · BEGIN */}
       <Chapter id="close" vh={180}>
         <div className={wrap}>
           <Beat chapter="close" from={0.3} to={1} className={`${centre} close-cta bottom-[10vh]`}>
-            <Ln i={0}><Cap n="08" center>Start where it matters most</Cap></Ln>
+            <Ln i={0}><Cap n={fx ? '09' : '08'} center>Start where it matters most</Cap></Ln>
             <Ln i={1} as="h2" className="title-c mt-6">Tell us where your department<br />loses the most time</Ln>
             <Ln i={2} className="mt-9 flex justify-center gap-3">
               <Cta href="/contact" light>Talk to us</Cta>

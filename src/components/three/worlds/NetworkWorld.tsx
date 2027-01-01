@@ -2,7 +2,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
-import { director, progressOf, smooth, clamp, lerp } from '../director';
+import { director, progressOf, smooth, clamp, lerp, isTallFrame, FACTORY, FACTORY_KEYS, TOUCH, type Key } from '../director';
+import { SITES } from '@/content/film';
 import { noise2, rng } from '../util';
 import { scrollState } from '@/lib/store';
 import { HotspotAnchors } from '../hotspots';
@@ -32,6 +33,15 @@ const ADD = {
   blendEquationAlpha: THREE.AddEquation, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
 } as const;
 
+/* Preview (?factory): one more chapter after Impact. The camera leaves the valley, follows the northern stream of
+   light upstream through its pass, and comes out over a second basin where the AI factory stands: the source the
+   streams run from. Everything marked FX belongs to that preview; without the flag nothing here changes. */
+const FX = FACTORY;
+/** phones: fewer strands and sparks */
+const SMALL = FX && TOUCH && typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) < 820;
+/** the factory's basin, north of the valley, behind a ridge the stream climbs (crest on RIDGE_Z, saddle at SADX) */
+const BZ = -290, BR = 102, RIDGE_Z = -166;
+
 const SIZE = 360, SEG = 240;
 const PLAIN = 64; // radius of the plain the mountains give up
 const ROAD_Y = 0.07;
@@ -47,6 +57,20 @@ function ridged(x: number, z: number, oct = 5) {
 /* ---------------- terrain ---------------- */
 /** lateral meander of a pass's centreline */
 const passC = (t: number, k: number) => noise2(t * 0.014 + k * 13.1, k * 7.7) * 6;
+const BX = passC(BZ, 0), SADX = BX + 2;
+/** FX: the stream the last chapter follows, from the forge to the valley: down the town's main street, straight over
+ *  the saddle, then down a gully in the long slope in two sweeping bends, and out along the northern pass */
+const NC: P2[] = FX ? (() => {
+  const a = spline([[BX, BZ + 5], [BX, BZ + 40], [BX + 0.5, BZ + 72], [BX + 1, RIDGE_Z - 40], [SADX, RIDGE_Z - 18], [SADX, RIDGE_Z], [SADX, RIDGE_Z + 15],
+    [SADX - 8, -139], [SADX - 15, -126], [SADX - 6, -113], [passC(-100, 0), -100], [passC(-88, 0), -88]], 1);
+  for (let r = 87; r >= PLAIN - 1; r -= 1) a.push([passC(-r, 0), -r]);
+  return a;
+})() : [];
+/** the gully the stream climbs: distance from its line on the valley side of the ridge */
+const GUL = NC.filter((q) => q[1] > RIDGE_Z - 44 && q[1] < -98);
+/** the ridge's profile across its line: a long even slope on the valley side, a shorter one into the basin, a rounded crest */
+const ridgeP = (z: number) => { const dz = z - RIDGE_Z, q = Math.abs(dz) / (dz > 0 ? 64 : 38); return q >= 1 ? 0 : (1 - Math.pow(Math.sqrt(q * q + 0.0035), 1.2)) / (1 - Math.pow(0.0035, 0.6)); };
+const gullyD = (x: number, z: number) => { let m = 1e9; for (const q of GUL) { const d = (q[0] - x) ** 2 + (q[1] - z) ** 2; if (d < m) m = d; } return Math.sqrt(m); };
 function passDist(x: number, z: number) {
   const dNS = Math.abs(x - passC(z, z < 0 ? 0 : 1));
   const dEW = Math.abs(z - passC(x, x < 0 ? 2 : 3));
@@ -60,11 +84,36 @@ function rockH(x: number, z: number) {
   h += (ridged(x * 0.04 + 11, z * 0.04 - 4, 2) - 0.3) * 1.2 * Math.min(1, h / 8);
   // four passes cut through the outer ring: that is where the trunk bundles come in
   const carve = sstep(PLAIN - 16, PLAIN + 12, rad);
-  const ch = 1 - sstep(6, 20 + far * 12, passDist(x, z));
+  // (FX: the northern pass closes behind the valley's rim, where the ridge stands)
+  const ch = (1 - sstep(6, 20 + far * 12, passDist(x, z))) * (FX && z < 0 ? sstep(-146, -112, z) : 1);
   h *= 1 - ch * carve * 0.95;
   // inside the plain the rock is continuous until it sinks
   const inner = 1 - sstep(PLAIN - 8, PLAIN + 8, rad);
   h = Math.max(h, inner * (6 + noise2(x * 0.05, z * 0.05) * 2.5));
+  // FX: the hills open into a level basin for the factory
+  if (FX) {
+    // north of the valley's rim the country is rougher: the same massif, warped and carried to finer octaves, so the
+    // crests run sharp and the flanks are cut by gullies
+    const w = sstep(-96, -128, z);
+    if (w > 0) {
+      const wx = x + noise2(x * 0.021 + 1.7, z * 0.021) * 10, wz = z + noise2(x * 0.021, z * 0.021 + 8.3) * 10;
+      let hd = ridged(wx * 0.0085 + 3.1, wz * 0.0085 - 7.3, 5) * (8 + far * 15) * 1.12 + (noise2(x * 0.016 + 4, z * 0.016) * 0.5 + 0.5) * 6 * far;
+      hd += (ridged(wx * 0.045 + 11, wz * 0.045 - 4, 3) - 0.35) * 1.9 * Math.min(1, hd / 9);
+      h = lerp(h, hd, w);
+    }
+    // a real ridge between the valley and the basin: a long slope on the valley side, a saddle where the stream crosses
+    // the valley's northern flank, where the climb begins: spurs and gullies cut into the slope
+    const cw = sstep(-58, -84, z) * (1 - w);
+    // (only octaves the grid resolves: anything finer is carried per pixel in the shading normal, not in the mesh)
+    if (cw > 0) h += (ridged(x * 0.05 + 21, z * 0.05 - 9, 2) - 0.42) * 3.2 * cw * Math.min(1, h / 7);
+    const rp = ridgeP(z), sx = (x - SADX) / 26;
+    h += 34 * rp * (0.78 + 0.3 * noise2(x * 0.018 + 2, 5.5)) * (1 - 0.36 * Math.exp(-sx * sx));
+    // its crest is broken into teeth away from the saddle, so the skyline is cut sharp against the dusk
+    h += 34 * rp * rp * 0.13 * (ridged(x * 0.05 + 3.3, z * 0.03 + 1, 2) - 0.45) * (1 - Math.exp(-sx * sx * 0.6));
+    // the gully the stream climbs to the saddle, and runs down on the far side: an even floor, lower than the ground about it
+    if (z > RIDGE_Z - 60 && z < -84 && Math.abs(x - SADX) < 64) h = lerp(Math.min(h, 34 * 0.47 * rp + 1.2), h, sstep(4.5, 19, gullyD(x, z)));
+    h *= sstep(BR - 14, BR + 26, Math.hypot(x - BX, z - BZ) + noise2(x * 0.03 + 9, z * 0.03) * 5);
+  }
   return Math.max(0, h - 1.2);
 }
 /** how much of the rock sinks here (1 on the plain, 0 in the outer ring) */
@@ -74,28 +123,50 @@ const sinkStart = (x: number, z: number) => clamp(clamp((PLAIN + 16 - z) / (2 * 
 /** terrain height once the plain is open */
 const finalH = (x: number, z: number) => rockH(x, z) * (1 - sinkMask(x, z));
 
-function terrainGeometry() {
-  const g = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
+/** the valley's tile by default; FX adds a second tile to the north (depth d, centred on cz) for the factory's basin */
+function terrainGeometry(d = SIZE, segZ = SEG, cz = 0, segX = SEG, skirt = false) {
+  // (skirt: one more row on the southern edge, tucked under the neighbouring tile, so the join between two tiles of
+  // different density can never show a crack)
+  const rows = segZ + (skirt ? 1 : 0);
+  const g = new THREE.PlaneGeometry(SIZE, d, segX, rows);
   g.rotateX(-Math.PI / 2);
+  if (cz) g.translate(0, 0, cz);
   const p = g.attributes.position as THREE.BufferAttribute;
-  const n = p.count, N = SEG + 1, step = SIZE / SEG;
+  const n = p.count, N = segX + 1, NZ = rows + 1, stepX = SIZE / segX, stepZ = d / segZ;
+  if (skirt) for (let j = 0; j < NZ; j++) for (let i = 0; i < N; i++) p.setZ(j * N + i, cz - d / 2 + Math.min(j, segZ) * stepZ + (j > segZ ? 1.2 : 0));
   const H = new Float32Array(n), G = new Float32Array(n * 2), S0 = new Float32Array(n), M = new Float32Array(n);
   for (let i = 0; i < n; i++) { const x = p.getX(i), z = p.getZ(i); H[i] = rockH(x, z); S0[i] = sinkStart(x, z); M[i] = sinkMask(x, z); }
   // gradient from the grid itself (central differences): no extra noise evaluations
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < N; i++) {
     const k = j * N + i;
     const xl = H[j * N + Math.max(0, i - 1)], xr = H[j * N + Math.min(N - 1, i + 1)];
-    const zu = H[Math.max(0, j - 1) * N + i], zd = H[Math.min(N - 1, j + 1) * N + i];
-    const sx = (i > 0 && i < N - 1 ? 2 : 1) * step, sz = (j > 0 && j < N - 1 ? 2 : 1) * step;
+    const zu = H[Math.max(0, j - 1) * N + i], zd = H[Math.min(NZ - 1, j + 1) * N + i];
+    const sx = (i > 0 && i < N - 1 ? 2 : 1) * stepX, sz = (j > 0 && j < NZ - 1 ? 2 : 1) * stepZ;
     G[k * 2] = (xr - xl) / sx;
     G[k * 2 + 1] = (zd - zu) / sz;
+  }
+  if (skirt) for (let i = 0; i < N; i++) {
+    const k = (NZ - 1) * N + i, k0 = k - N, zu = H[Math.max(0, NZ - 3) * N + i];
+    H[k] = H[k0] - 2.2; S0[k] = S0[k0]; M[k] = M[k0];
+    G[k * 2] = G[k0 * 2]; G[k * 2 + 1] = G[k0 * 2 + 1] = (H[k0] - zu) / stepZ;
+  }
+  // FX: each cell is split along the diagonal whose ends are closer in height, so a crest or a gully that runs across
+  // the grid keeps a clean line (a fixed diagonal cuts it into a row of teeth)
+  if (FX) {
+    const idx = new Uint32Array(segX * rows * 6); let o = 0;
+    for (let j = 0; j < rows; j++) for (let i = 0; i < segX; i++) {
+      const a = i + N * j, b = i + N * (j + 1), c = i + 1 + N * (j + 1), e = i + 1 + N * j;
+      if (Math.abs(H[a] - H[c]) < Math.abs(H[b] - H[e])) { idx[o++] = a; idx[o++] = b; idx[o++] = c; idx[o++] = a; idx[o++] = c; idx[o++] = e; }
+      else { idx[o++] = a; idx[o++] = b; idx[o++] = e; idx[o++] = b; idx[o++] = c; idx[o++] = e; }
+    }
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
   }
   g.setAttribute('aH', new THREE.BufferAttribute(H, 1));
   g.setAttribute('aG', new THREE.BufferAttribute(G, 2));
   g.setAttribute('aS0', new THREE.BufferAttribute(S0, 1));
   g.setAttribute('aMask', new THREE.BufferAttribute(M, 1));
   g.deleteAttribute('normal'); g.deleteAttribute('uv');
-  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), SIZE);
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, cz), SIZE);
   return g;
 }
 
@@ -118,14 +189,55 @@ const terrainVertex = /* glsl */`
     gl_Position = projectionMatrix * viewMatrix * w;
   }`;
 const terrainFragment = /* glsl */`
-  uniform vec3 uFog; uniform float uFogD; uniform float uGrid; uniform float uRidge; uniform float uDome; uniform vec4 uD[8];
+  uniform vec3 uFog; uniform float uFogD; uniform float uGrid; uniform float uRidge; uniform float uDome; uniform vec4 uD[8]; uniform vec3 uFB;
   varying vec3 vW; varying vec3 vN; varying float vK; varying float vFront;
+  float th(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float tn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(th(i), th(i + vec2(1., 0.)), f.x), mix(th(i + vec2(0., 1.)), th(i + 1.), f.x), f.y); }
+  // value noise with its gradient (x: value, yz: d/dp)
+  vec3 tnd(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3. - 2. * f), du = 6. * f * (1. - f);
+    float a = th(i), b = th(i + vec2(1., 0.)), c = th(i + vec2(0., 1.)), e = th(i + 1.);
+    return vec3(mix(mix(a, b, u.x), mix(c, e, u.x), u.y), du * vec2(mix(b - a, e - c, u.y), mix(c - a, e - b, u.x))); }
   void main(){
     vec3 n = normalize(vN);
     vec3 V = normalize(cameraPosition - vW);
     float d = length(cameraPosition - vW);
     float slope = 1. - n.y;
     vec3 alb = mix(vec3(.04, .05, .07), vec3(.055, .066, .088), smoothstep(.15, .6, slope));
+    // FX: rock structure where the camera travels close (the climb and the ridge): ridged detail and strata, folded
+    // into the shading normal. Level ground is skipped, so the basin floor and the valley plain pay nothing for it
+    // The relief's slope is worked out in closed form (not from screen derivatives, which are flat per triangle and
+    // per 2x2 pixels), and every term fades as its wavelength nears the size of a pixel, so far ridgelines stay clean
+    float rockM = 0., rk = 0.;
+    vec2 fpx = fwidth(vW.xz); float fw = max(fpx.x, fpx.y), fwy = fwidth(vW.y);
+    if (uFB.z > 0.) {
+      rockM = smoothstep(-62., -90., vW.z) * smoothstep(.4, 2.2, vW.y) * (1. - smoothstep(170., 340., d));
+      if (rockM > .002) {
+        vec3 t1 = tnd(vW.xz * .11 + 3.);
+        float a1 = 2. * t1.x - 1., s1 = sqrt(a1 * a1 + pow(clamp(fw * .5, .03, 1.), 2.));
+        float r1 = max(1. - s1, 0.), k1 = 1. - smoothstep(1.2, 3.6, fw);
+        vec2 d1 = -(a1 / s1) * 2. * .11 * t1.yz;
+        vec2 G = .75 * k1 * 2. * r1 * d1;
+        rk = .75 * mix(.3, r1 * r1, k1);
+        #ifndef LITE
+        float k2 = (1. - smoothstep(50., 150., d)) * (1. - smoothstep(.4, 1.2, fw));
+        if (k2 > .002) {
+          vec3 t2 = tnd(vW.xz * .31 + vec2(7., 1.));
+          float a2 = 2. * t2.x - 1., s2 = sqrt(a2 * a2 + pow(clamp(fw * 1.4, .03, 1.), 2.));
+          rk += .2 * k2 * max(1. - s2, 0.);
+          G += .2 * k2 * (-(a2 / s2) * 2. * .31 * t2.yz);
+        }
+        #endif
+        // strata: bands that follow height, bent by the relief
+        vec2 dy = -n.xz / max(n.y, .2);
+        vec2 du = .8 * dy + 1.6 * d1;
+        float S = smoothstep(.12, .4, slope), ks = 1. - smoothstep(.22, .55, fwy * .8 + 1.6 * length(d1) * fw);
+        vec3 t3 = tnd(vec2(vW.y * .8 + r1 * 1.6, dot(vW.xz, vec2(.04, .025))));
+        rk += .32 * S * mix(.5, t3.x, ks);
+        G += .32 * S * ks * (t3.y * du + t3.z * vec2(.04, .025));
+        vec3 G3 = vec3(G.x, 0., G.y); G3 -= n * dot(n, G3);
+        n = normalize(n - 1.6 * rockM * G3);
+      }
+    }
     // blue hour: a low warm sun just behind the far hills, the open sky as a cool fill from above
     float diff = max(dot(n, normalize(vec3(.3, .45, -1.))), 0.);
     float fill = max(dot(n, normalize(vec3(-.2, 1., .3))), 0.);
@@ -133,6 +245,7 @@ const terrainFragment = /* glsl */`
     // grazing slopes catch cool light along the ridgelines
     float ndv = max(dot(n, V), 0.);
     float rim = (1. - ndv) * (1. - ndv); rim *= rim * (1. - ndv);
+    rim *= 1. - .8 * rockM * (1. - smoothstep(8., 70., d));   // FX: rock close to the lens stays dark, no pale sheen
     col += vec3(.03, .08, .24) * rim * (.2 + diff) * (1. - vK);
     // at the end the hills on every side are washed in electric blue
     float hill = (1. - vK) * smoothstep(2., 26., vW.y);
@@ -142,7 +255,7 @@ const terrainFragment = /* glsl */`
     float cw = fwidth(hh);
     float cf = abs(fract(hh + .5) - .5);
     float cl = (1. - smoothstep(cw * .5, cw * 1.5 + 1e-4, cf)) * (1. - smoothstep(.12, .3, cw)) * smoothstep(1., 3., vW.y);
-    col += vec3(.16, .34, .78) * cl * (.016 + diff * .026) * (1. - smoothstep(90., 230., d));
+    col += vec3(.16, .34, .78) * cl * (.016 + diff * .026) * (1. - smoothstep(90., 230., d)) * (1. - .85 * uFB.z * smoothstep(-62., -90., vW.z));
     // the plain: a faint survey grid that only shows where districts have powered up
     vec2 g1 = vW.xz / 3.4, w1 = fwidth(g1);
     float flr = vK * smoothstep(.15, 0., vW.y);
@@ -161,10 +274,38 @@ const terrainFragment = /* glsl */`
     float rr = length(vW.xz);
     col *= 1. - .26 * uDome * smoothstep(60., 96., rr);
     col += vec3(.006, .02, .07) * uDome * (1. - smoothstep(20., 62., rr)) * (.4 + .6 * vK);
+    // FX: the factory's basin (uFB: centre x, z, strength): a pool of its light on the level ground, a faint survey grid
+    float basinK = 0.;
+    if (uFB.z > 0.) {
+      vec2 qb = vW.xz - uFB.xy; float rb = dot(qb, qb);
+      float lvl = smoothstep(.5, 0., vW.y);
+      vec2 fb2 = abs(fract(g1 + .5) - .5);
+      vec2 lb = (1. - smoothstep(w1 * .5, w1 * 1.5, fb2)) * (1. - smoothstep(.18, .45, w1));
+      // the ground round the factory sits a little darker, its ridgelines carry a cool edge: the ribbons stand out
+      // the factory's country: strata on the steep faces, finer dark scree on the gentle ground, a cool edge on the crests
+      float north = rockM;
+      if (north > .002) {
+        #ifdef LITE
+        float grain = .5;
+        #else
+        float grain = tn(vW.xz * .8);
+        #endif
+        float steep = smoothstep(.05, .32, slope);
+        col *= mix(1., mix(.78 + .3 * grain, .5 + .62 * rk, steep), north);
+        col += vec3(.024, .085, .25) * rim * north * (.35 + diff) * smoothstep(10., 70., d);
+      }
+      float nearF = exp(-rb / 40000.) * uFB.z;
+      col *= 1. - .3 * nearF;
+      // the basin floor lies dark and clear of haze, so the units' own light is what the eye reads
+      basinK = exp(-rb / 30000.) * lvl * uFB.z;
+      col *= 1. - .68 * basinK;
+      col += vec3(.02, .085, .27) * rim * nearF * (.5 + diff) * (1. - lvl) * smoothstep(10., 70., d);
+      col += (vec3(.03, .1, .38) * (.012 + .05 * exp(-rb / 1500.)) + vec3(.06, .16, .46) * max(lb.x, lb.y) * .006) * exp(-rb / 14000.) * lvl * uFB.z;
+    }
     // distance haze, a little thicker low in the valleys
     float ff = 1. - exp(-(uFogD * d) * (uFogD * d));
     float hz = exp(-max(vW.y, 0.) * .06) * smoothstep(70., 260., d) * .5;
-    col = mix(col, uFog, clamp(ff + hz * (1. - ff), 0., 1.));
+    col = mix(col, uFog, clamp(ff + hz * (1. - ff), 0., 1.) * (1. - .8 * basinK));
     gl_FragColor = vec4(max(col, vec3(0.)), 1.);
   }`;
 
@@ -197,7 +338,7 @@ type Node = { x: number; z: number; hx: number; hz: number; kind: 'hub' | 'distr
  *  generator) · 4 concrete apron · 5 gravel yard. `base` lifts a part onto a roof; `s0` is the campus's sink start. */
 type Part = { x: number; z: number; sx: number; sz: number; h: number; base: number; dist: number; seed: number; kind: number; s0: number };
 /** department campuses, in the order the light reaches them (matches the list beside the film) */
-export const DOMAINS = ['Energy', 'Water resources', 'Agriculture', 'Health', 'Education', 'Revenue', 'Citizen services'];
+export const DOMAINS = SITES.map((s) => s[0]);
 const HUB = 7; // index of the hub in the level arrays
 
 function layout() {
@@ -275,6 +416,11 @@ function layout() {
     anchors.push(new THREE.Vector3(ax, hA + 0.9, az));
   });
   const hub: Node = { x: 0, z: 0, hx: 8.6, hz: 8.6, kind: 'hub', idx: HUB };
+  if (FX) {
+    factoryParts(parts, vents, rng(9091));
+    const RL = rng(9092);
+    for (let k = 0; k < 28; k++) { const a = ((k + 0.5) / 28) * Math.PI * 2; lamps.push({ p: new THREE.Vector3(BX + Math.cos(a) * 29.5, 0.75, BZ + Math.sin(a) * 29.5), d: HUB, s: RL() * 0.5 }); }
+  }
   for (let k = 0; k < 10; k++) { const a = (k / 10) * Math.PI * 2; lamps.push({ p: new THREE.Vector3(Math.cos(a) * 7.4, 0.75, Math.sin(a) * 7.4), d: HUB, s: R() }); }
   const entries: Node[] = [
     { x: passC(-PLAIN, 0), z: -PLAIN, hx: 0, hz: 0, kind: 'entry', idx: -1 },
@@ -306,6 +452,46 @@ function layout() {
 }
 
 type P2 = [number, number];
+
+/** FX: the AI factory. Four blocks stand in the quarters between the streams, which meet at the forge in the middle:
+ *  the long glazed compute hall, a second hall with the control block, the power yard, and the cooling plant.
+ *  (It shares the valley hub's light level, which is full from Impact on; s0 < 0 means it never sinks or rises.) */
+function factoryParts(parts: Part[], vents: { p: THREE.Vector3; d: number; s: number }[], R: () => number) {
+  const add = (x: number, z: number, sx: number, sz: number, h: number, kind: number, base = 0) => { parts.push({ x: BX + x, z: BZ + z, sx, sz, h, base, dist: HUB, seed: R(), kind, s0: -1 }); };
+  add(0, 0, 45, 45, 0.04, 4);                                            // apron
+  // north-west: the long compute hall, glazed down both sides, cooling units along its roof
+  add(-12.75, -14.2, 15.5, 7.2, 4.8, 6);
+  for (const dz of [-1.75, 1.75]) for (let k = 0; k < 9; k++) if (R() > 0.1) add(-19.35 + k * 1.65, -14.2 + dz, 1.2, 0.9, 0.44, 1, 4.8);
+  add(-13.4, -7.1, 13, 2.8, 2.5, 0);                                     // its service wing
+  // north-east: the second hall, turned a quarter, with the control block and a mast beside it
+  add(14.2, -12.6, 7.2, 15, 5.4, 6);
+  for (const dx of [-1.75, 1.75]) for (let k = 0; k < 8; k++) if (R() > 0.1) add(14.2 + dx, -18.9 + k * 1.8, 0.9, 1.3, 0.44, 1, 5.4);
+  add(6.7, -6.9, 3.6, 3.6, 7.4, 2);
+  add(6.7, -15.8, 1.3, 1.3, 10.5, 7);
+  // south-east: the power yard
+  add(12.8, 12.8, 15.6, 15.6, 0.06, 5);
+  for (const x of [7.6, 11.1, 14.6, 18.1]) for (const z of [7.8, 11.3]) add(x + (R() - 0.5) * 0.2, z, 1.8, 1.3, 1.6, 3);
+  add(12.8, 16.6, 13, 2.8, 2.4, 0);
+  for (let k = 0; k < 6; k++) add(7.3 + k * 2.2, 19.4, 1.5, 0.7, 0.7, 3);
+  // south-west: the cooling plant, a low hall carrying four rows of fans
+  add(-12.8, 12.6, 15, 10.6, 3.0, 0);
+  for (const dz of [-3.5, -1.17, 1.17, 3.5]) for (let k = 0; k < 7; k++) {
+    add(-18.8 + k * 2.0, 12.6 + dz, 1.5, 0.95, 0.5, 1, 3.0);
+    if (Math.abs(dz) < 2 && k % 3 === 1) vents.push({ p: new THREE.Vector3(BX - 18.8 + k * 2.0, 4.1, BZ + 12.6 + dz), d: HUB, s: R() });
+  }
+  for (const x of [-6.6, -9.2, -11.8]) add(x, 19.7, 1.7, 1.2, 1.3, 3);
+  // conduit runs on legs (kind 8): each block is tied to the forge, and the blocks to one another
+  add(-4.9, -6.8, 0.55, 7.6, 1.15, 8);        // compute hall → forge
+  add(7.5, -3.6, 6.2, 0.55, 1.15, 8);         // second hall → forge
+  add(4.8, 5.4, 0.55, 4.4, 1.15, 8);          // power yard → forge
+  add(-4.8, 5.3, 0.55, 4.2, 1.15, 8);         // cooling plant → forge
+  add(-5.6, 5.8, 0.4, 3.2, 0.9, 8);
+  add(-21.0, -1.7, 0.5, 18.0, 1.5, 8);        // chilled-water mains, cooling plant → compute hall (a bridge over the western stream)
+  add(-21.8, -1.7, 0.4, 18.0, 1.25, 8);
+  add(21.0, 0, 0.5, 10.4, 1.5, 8);            // power, yard → second hall (over the eastern stream)
+  add(12.85, 9.55, 12.6, 0.4, 2.5, 8);        // the busbar gantry over the transformers
+  for (const x of [5.9, 19.8]) for (const z of [6.2, 12.9]) add(x, z, 0.3, 0.3, 3.5, 7);
+}
 /** circuit-style route between two nodes: out of a side, a 45° run in the middle, into a side */
 function route(a: Node, b: Node, R: () => number): P2[] {
   const dx = b.x - a.x, dz = b.z - a.z;
@@ -465,7 +651,7 @@ function lineMaterial() {
 
 /* ---------------- fibre bundles: dozens of hair-thin strands each, drawn in, then fired ---------------- */
 /** groups: 0–3 trunk bundles (N, S, E, W) · 4 the southern feeders · 5 the other feeders · 6–7 the wide sweeps of the last shot */
-type Bundle = { c: P2[]; n: number; w: (t: number) => number; g: number; lift: number; seed: number; bright?: number };
+type Bundle = { c: P2[]; n: number; w: (t: number) => number; g: number; lift: number; seed: number; bright?: number; halo?: number };
 type Strand = { pts: THREE.Vector3[]; g: number; seed: number; b: number; off: number };
 
 /** heights along a path, lifted clear of the rock: a running maximum, then smoothed, so strands glide over the crests */
@@ -480,20 +666,24 @@ function strandsOf(b: Bundle, R: () => number): Strand[] {
   const out: Strand[] = [];
   const s = arcLen(b.c), L = s[s.length - 1];
   for (let i = 0; i < b.n; i++) {
-    const u0 = ((i + 0.5) / b.n) * 2 - 1 + (R() - 0.5) * (1.4 / b.n);
-    const ph = R() * Math.PI * 2, fr = 0.6 + R() * 1.4, amp = 0.05 + R() * 0.1;
+    // (FX: strands keep their order and run parallel: no weave, so no strand ever crosses its neighbour)
+    const u0 = ((i + 0.5) / b.n) * 2 - 1 + (R() - 0.5) * (1.4 / b.n) * (FX ? 0.35 : 1);
+    const ph = R() * Math.PI * 2, fr = 0.6 + R() * 1.4, amp = (0.05 + R() * 0.1) * (FX ? 0 : 1);
     const xz = offsetLine(b.c, (k) => {
       const t = s[k] / L;
       // strands drift across one another a little, and the bundle breathes in width along its length
       const breathe = 0.82 + 0.3 * noise2(t * 3.1 + b.seed * 7, b.seed * 3);
       return b.w(t) * breathe * (u0 + amp * Math.sin((s[k] / 22) * fr + ph));
     });
-    const ys = drape(xz, b.lift + R() * 0.25);
+    // (FX: the ridden stream lies on the ground itself, every strand at its own spot, a hand's breadth above it)
+    const lf = R() * 0.25, ys = FX && b.g === 0 ? xz.map((q) => finalH(q[0], q[1]) + 0.34 + lf * 0.5) : drape(xz, b.lift + lf);
     // bright core, quieter edges, the odd strand that runs hot
     const core = 1 - u0 * u0;
     const bb = Math.min(1.9, (0.25 + 0.6 * core + (R() < 0.08 ? 0.5 : 0)) * (b.bright ?? 1));
     out.push({ pts: xz.map((p, k) => new THREE.Vector3(p[0], ys[k], p[1])), g: b.g, seed: R(), b: bb, off: Math.abs(u0) });
   }
+  // FX: one wide faint strand down the middle (brightness 6 marks it; `off` carries its half-width in metres)
+  if (b.halo) { const ys = FX && b.g === 0 ? b.c.map((q) => finalH(q[0], q[1]) + 0.3) : drape(b.c, b.lift + 0.1); out.push({ pts: b.c.map((p, k) => new THREE.Vector3(p[0], ys[k], p[1])), g: b.g, seed: R(), b: 6, off: b.halo }); }
   return out;
 }
 
@@ -533,7 +723,7 @@ function buildStrands(strands: Strand[]) {
 
 const strandVertex = /* glsl */`
   attribute vec3 aTan; attribute float aSide; attribute float aT; attribute float aD; attribute vec4 aInf;
-  uniform float uPx;
+  uniform float uPx; uniform float uFat;
   varying float vSide; varying float vT; varying float vD; varying vec4 vInf; varying float vA; varying float vDist;
   void main(){
     vec4 wp = modelMatrix * vec4(position, 1.);
@@ -542,13 +732,25 @@ const strandVertex = /* glsl */`
     sd = sl > 1e-4 ? sd / sl : vec3(1., 0., 0.);
     // a hair: a constant ~1.4 px on screen at any distance; far strands dim rather than thicken into a band
     float hw = dist * uPx * .7;
-    vA = clamp(sqrt(.035 / hw), .32, 1.) * smoothstep(3., 18., dist);
+    vA = clamp(sqrt(.035 / hw), .32, 1.) * smoothstep(mix(3., 1.2, uFat), mix(18., 6., uFat), dist);
+    // FX ribbons (the factory's streams, groups 0 and 6): near the camera every strand keeps a real thickness, the
+    // heart strands more; one wide, faint strand per bundle (brightness 6) is the light the ribbon throws round itself
+    float fx = uFat * (step(aInf.x, .5) + step(5.5, aInf.x) * step(aInf.x, 6.5));
+    float heart = (1. - smoothstep(.05, .1, aInf.w)) * step(aInf.z, 5.) * step(aInf.x, .5);
+    hw = mix(hw, max(hw * (1. + 1.2 * heart), .012 + .022 * heart), fx);
+    float halo = step(5., aInf.z);
+    hw = mix(hw, aInf.w, halo);
+    vA = mix(vA, smoothstep(2., 12., dist), halo);
+    // FX: the ridden stream lies on the ground, a hand above it; past the brow of a rise that hand's breadth would
+    // show it sailing over the skyline. Where its ground faces away from the lens it is not drawn
+    vec3 gn = cross(cross(aTan, vec3(0., 1., 0.)), aTan);
+    vA *= mix(1., smoothstep(-.02, .06, dot(normalize(gn + vec3(0., 1e-5, 0.)), toCam / dist)), uFat * step(aInf.x, .5));
     wp.xyz += sd * aSide * hw;
     vSide = aSide; vT = aT; vD = aD; vInf = aInf; vDist = dist;
     gl_Position = projectionMatrix * viewMatrix * wp;
   }`;
 const strandFragment = /* glsl */`
-  uniform float uDraw[8]; uniform float uFire[8]; uniform float uO[8]; uniform float uTime; uniform float uFogD;
+  uniform float uDraw[8]; uniform float uFire[8]; uniform float uO[8]; uniform float uTime; uniform float uFogD; uniform float uFat;
   uniform vec3 uMask; // (screen width px, edge as a fraction of the width, strength): keeps the left rail and text column clear
   uniform vec3 uMaskB; // (screen height px, top of the band as a fraction of the height, strength): quiet under centred copy
   varying float vSide; varying float vT; varying float vD; varying vec4 vInf; varying float vA; varying float vDist;
@@ -567,22 +769,42 @@ const strandFragment = /* glsl */`
     float pd = (vT - fire) * 22.;
     float pulse = exp(-pd * pd) * step(-.02, fire) * step(fire, 1.1);
     // light keeps running along the fibres: one fast bead per strand, and a slow swell through the bundle
+    float fx = uFat * (g == 0 || g == 6 ? 1. : 0.);
+    if (vInf.z > 5.) {
+      // FX: the soft blue light a ribbon throws round itself (kept faint: a glow, never a band of fog)
+      float gp = 1. - abs(vSide); gp *= gp * gp;
+      float gl = gp * (.45 + .55 * lit) * uO[g] * (g < 6 ? .028 : .012) * vA * smoothstep(0., .1, vT) * (g < 6 ? 1. - smoothstep(.55, .75, vT) : 1. - smoothstep(.8, 1., vT));
+      gl *= exp(-(uFogD * vDist) * (uFogD * vDist)) * (1. - .6 * smoothstep(50., 170., vDist)) * (1. - .9 * uFat * (1. - smoothstep(4., 14., vDist)));
+      gl *= mix(1., .02 + .98 * smoothstep(uMask.y * .4, uMask.y, gl_FragCoord.x / uMask.x), uMask.z) * mix(1., .25 + .75 * smoothstep(uMaskB.y * .45, uMaskB.y, gl_FragCoord.y / uMaskB.x), uMaskB.z);
+      gl_FragColor = vec4(vec3(.05, .26, 1.) * gl, 1.);
+      return;
+    }
     float ph = fract(vD * .011 - uTime * (.16 + vInf.y * .1) + vInf.y);
     float bead = smoothstep(0., .01, ph) * pow(1. - ph, 14.);
     float swell = .75 + .25 * sin(vD * .05 - uTime * 1.3 + vInf.y * 6.);
-    float I = (.16 + .3 * b) * swell * (1. + lit * 1.25) + bead * (.35 + 1.1 * lit) * b + head * 2.4 + pulse * 3.2;
+    // FX: only the two or three innermost strands of the ridden stream run near white; the rest stay cyan-blue
+    float hot = fx * (g == 0 ? 1. : 0.) * (1. - smoothstep(.05, .1, vInf.w));
+    float I = (.16 + .3 * b) * swell * (1. + lit * 1.25) * (1. + fx * (.8 * hot + .12)) + bead * (.35 + 1.1 * lit) * b * (1. + .35 * fx) + head * 2.4 + pulse * 3.2;
+    // FX: where forty strands gather at the forge, and close to the lens, each gives way so they stay separate lines
+    I *= 1. - fx * .12 * (1. - smoothstep(0., .08, vT));
+    I *= 1. - .3 * fx * (1. - smoothstep(5., 38., vDist));
+    I *= 1. - .9 * fx * (1. - smoothstep(4., 14., vDist));
+    // FX: the two ridge lines join the stream like rails at a junction: they run in alongside it and give way
+    if (uFat > .5 && g == 7) I *= 1. - smoothstep(.6, .98, vT);
     // ends fade in; where a trunk gathers into its road the strands overlap, so each one gives way
     I *= smoothstep(0., .025, vT) * (1. - smoothstep(.985, 1., vT) * (1. - drawing));
     I *= g < 6 ? 1. - .9 * smoothstep(.78, .99, vT) : 1.;
     float a = I * prof * vA * uO[g];
     a *= exp(-(uFogD * vDist) * (uFogD * vDist));
+    a *= 1. - .55 * fx * smoothstep(45., 170., vDist);   // FX: far off, forty strands share a few pixels: keep them blue, not white
     float xf = gl_FragCoord.x / uMask.x;
     a *= mix(1., .02 + .98 * smoothstep(uMask.y * .4, uMask.y, xf), uMask.z);
     float yf = gl_FragCoord.y / uMaskB.x;
     a *= mix(1., .25 + .75 * smoothstep(uMaskB.y * .45, uMaskB.y, yf), uMaskB.z);
     vec3 deep = vec3(.03, .2, 1.), cyan = vec3(.22, .62, 1.25), ice = vec3(.7, .9, 1.5);
     vec3 col = mix(deep, cyan, clamp(b * .5 + lit * .3, 0., 1.));
-    col = mix(col, ice, clamp(head + pulse + bead * .7, 0., 1.));
+    col = mix(col, vec3(.05, .42, 1.3), fx * (1. - hot) * .8);
+    col = mix(col, ice, clamp(head + pulse + bead * mix(.7, .3, fx) + hot * .5, 0., 1.));
     gl_FragColor = vec4(clamp(col * a, 0., 2.), 1.);
   }`;
 
@@ -624,7 +846,7 @@ const sparkFragment = /* glsl */`
 const facVertex = /* glsl */`
   attribute vec4 aInfo; attribute vec4 aMeta; // (sx, h, sz, campus) · (seed, sink start, base, kind)
   uniform float uLv[8]; uniform float uSink;
-  varying vec3 vLoc; varying vec3 vNo; varying vec4 vInfo; varying vec4 vMeta; varying float vLit; varying float vDist;
+  varying vec3 vLoc; varying vec3 vNo; varying vec4 vInfo; varying vec4 vMeta; varying float vLit; varying float vDist; varying vec3 vWp;
   void main(){
     float grow = aMeta.y < 0. ? 1. : smoothstep(aMeta.y + .06, aMeta.y + .2, uSink);
     vLoc = position; vNo = normal; vInfo = aInfo; vMeta = aMeta;
@@ -637,11 +859,12 @@ const facVertex = /* glsl */`
     // the whole campus rises together out of the sinking rock (roof plant rides on its roof)
     w.y += aMeta.z - (1. - grow) * 4.4;
     vDist = length(cameraPosition - w.xyz);
+    vWp = w.xyz;
     gl_Position = projectionMatrix * viewMatrix * w;
   }`;
 const facFragment = /* glsl */`
   uniform float uTime; uniform float uFan; uniform vec3 uFog; uniform float uFogD;
-  varying vec3 vLoc; varying vec3 vNo; varying vec4 vInfo; varying vec4 vMeta; varying float vLit; varying float vDist;
+  varying vec3 vLoc; varying vec3 vNo; varying vec4 vInfo; varying vec4 vMeta; varying float vLit; varying float vDist; varying vec3 vWp;
   float hsh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   /* 1 inside a band of half-width w around 0, anti-aliased */
   float line(float d, float w){ float f = fwidth(d) + 1e-4; return 1. - smoothstep(w, w + f * 1.2, abs(d)); }
@@ -740,7 +963,7 @@ const facFragment = /* glsl */`
         col *= .7 + .3 * step(.5, fract(u * 7.));
         col += vec3(.5, .85, 1.2) * exp(-((u - fw * .32) * (u - fw * .32) + (y - H * .78) * (y - H * .78)) * 900.) * lit;
       }
-    } else {
+    } else if (kind < 5.5) {
       // ---- apron (4) and gravel yard (5): concrete tiles, kerb, a fence line round the yard ----
       float yard = step(4.5, kind);
       vec2 tile = floor(q.xz / (yard > .5 ? .6 : 1.6));
@@ -749,6 +972,89 @@ const facFragment = /* glsl */`
       col += vec3(.03, .034, .04) * line(edge - .1, .03) * (.6 + diff);
       col += vec3(.05, .056, .066) * line(edge - .35, .018) * yard * (.5 + diff + lit);
       col *= 1. - side * .4;
+      if (S.x > 40. && top > .5) {
+        // FX · the factory's apron: a marked road round the edge with pools of lamp light, the forge's light at the centre
+        float alp = ed.x < ed.y ? q.z : q.x;
+        float road = step(edge, 5.);
+        col *= 1. - .18 * road;
+        col += vec3(.1, .115, .14) * (line(edge - 1.1, .045) + line(edge - 4.9, .045)) * (.45 + diff + lit * .4);
+        col += vec3(.1, .115, .14) * line(edge - 3., .04) * step(.5, fract(alp / 2.8)) * (.45 + diff + lit * .4);
+        vec2 lp = (fract(q.xz / 8.6 + .5) - .5) * 8.6;
+        col += warm * .05 * exp(-dot(lp, lp) * .3) * road * lit;
+        float rc = length(q.xz);
+        col += vec3(.02, .1, .34) * (exp(-rc * rc / 80.) * .9 + exp(-min(abs(q.x), abs(q.z)) * min(abs(q.x), abs(q.z)) / 5.) * .16 * (1. - smoothstep(14., 22., rc))) * lit;
+      }
+    } else if (kind < 6.5) {
+      // ---- FX · compute hall: glass down both long sides, the machines standing in rows behind it ----
+      vec3 alb = top > .5 ? vec3(.085, .09, .102) : vec3(.05, .056, .068);
+      col = alb * moon;
+      if (side > .5) {
+        col *= 1. - line(fract(u / .9 + .5) - .5, .02) * .3 * (1. - longSide);
+        col *= mix(.7, 1., step(.4, y));
+        // (the end walls carry a tall window of the same glass, so no face of the hall is blind)
+        float gl = step(.5, y) * step(y, H - .46) * mix(step(abs(u), fw * .5 - .6), step(abs(u), fw * .3) * step(.5, side), 1. - longSide) * side;
+        float mf = abs(fract(u / 2.32 + .5) - .5) * 2.32;               // a mullion every 2.3 m
+        float pane = gl * smoothstep(.045, .045 + fwidth(u) * 1.5, mf);
+        // behind the glass: three rows of machines standing one behind another, a lit floor and ceiling. Each row is
+        // placed where the eye's ray meets it, so the rows slide past one another as the camera moves
+        vec3 rd = normalize(vWp - cameraPosition);
+        float vn = min(abs(n.x) > .5 ? rd.x * n.x : rd.z * n.z, -.1);
+        float rt = abs(n.x) > .5 ? rd.z : rd.x;
+        float h0 = hsh(vec2(floor(u / 2.32 + .5), seed * 5.));
+        float wake = smoothstep(h0 * .6, h0 * .6 + .3, lit);
+        vec3 room = vec3(.012, .022, .044) + vec3(.03, .075, .17) * wake;
+        vec3 inner = room * .8; float seen = 0.;
+        for (int k = 0; k < 3; k++) {
+          float st = (.75 + float(k) * 1.3) / -vn;
+          float uu = u + rt * st, yy = y + rd.y * st;
+          if (seen < .5 && yy < .12) { float fs = (.12 - y) / min(rd.y, -.02); float fu = u + rt * fs; inner = vec3(.014, .03, .07) + vec3(.03, .12, .34) * wake * (.35 + .65 * step(.5, fract(fu / 1.45))); seen = 1.; }
+          if (seen < .5 && yy > H - .34) { inner = vec3(.02, .03, .05) + vec3(.5, .78, 1.25) * wake * step(abs(fract(uu / 2.9) - .5), .16) * .9; seen = 1.; }
+          float cu = uu / 1.45 + float(k) * .5, cid = floor(cu), cf = fract(cu);
+          float cab = step(.13, cf) * step(cf, .87) * step(yy, H - 1.05) * (1. - seen);
+          float rw = floor(yy / .19), rr = fract(yy / .19), cx = fract(cf * 3.);
+          float h1 = hsh(vec2(cid * 1.3 + seed * 37. + float(k) * 11., rw + floor(cf * 3.) * 7.));
+          float led = step(.25, rr) * step(rr, .7) * step(.18, cx) * step(cx, .82) * step(.34, h1);
+          float blink = .6 + .4 * sin(uTime * (1. + h1 * 3.) + h1 * 40.);
+          vec3 ledc = mix(vec3(.14, .5, 1.3), vec3(.62, .9, 1.45), step(.84, h1));
+          vec3 cabc = (vec3(.012, .018, .032) + vec3(.02, .05, .12) * wake * (1. - .5 * abs(cf - .5))) * (1. - float(k) * .22) + ledc * led * blink * wake * (1.5 - .4 * float(k));
+          inner = mix(inner, cabc, cab); seen = max(seen, cab);
+        }
+        // far away the rows are finer than a pixel: show their light averaged, so nothing shimmers
+        float near = 1. - smoothstep(.1, .3, fwidth(u));
+        vec3 farc = room + vec3(.05, .19, .5) * wake * (.8 + .2 * h0);
+        col = mix(col, mix(farc, inner, near), pane);
+        // the hall's light on its own plinth and frame
+        col += vec3(.02, .065, .18) * lit * gl * (1. - pane) * .7;
+        col += vec3(.014, .045, .13) * lit * longSide * (1. - smoothstep(0., .5, y));
+        float endw = side * (1. - longSide);
+        float pdoor = endw * step(abs(u - fw * .4), .17) * step(y, .5);
+        col = mix(col, warm * .55 * lit + vec3(.02), pdoor);
+      } else if (top > .5) {
+        float along = S.x >= S.z ? q.z : q.x;
+        col *= 1. - line(fract(along / 1.4 + .5) - .5, .015) * .25;
+        col += vec3(.035, .04, .05) * (1. - smoothstep(0., .16, edge)) * (.5 + diff);
+        // a thin line of light round the roof edge
+        col += vec3(.1, .38, 1.05) * line(edge - .34, .04) * lit * .5;
+      }
+    } else if (kind < 7.5) {
+      // ---- FX · mast: a slender dark tower with a seam of light up every face ----
+      col = vec3(.05, .056, .068) * moon;
+      if (side > .5) {
+        col *= 1. - line(fract(y / 1.1 + .5) - .5, .03) * .3;
+        col += vec3(.16, .58, 1.35) * line(u, fw * .09) * lit * 1.2 * step(.3, y);
+      } else if (top > .5) col += vec3(.3, .72, 1.45) * lit;
+    } else {
+      // ---- FX · conduit run: cable and pipe carried on legs above the apron, light moving along it ----
+      float al = S.x >= S.z ? q.x : q.z, ac = S.x >= S.z ? q.z : q.x, wd = min(S.x, S.z);
+      if (side > .5 && y < H - .3 && abs(fract(al / 2.6 + .5) - .5) * 2.6 > .09) discard;   // open between the legs
+      col = vec3(.062, .068, .08) * moon;
+      if (top > .5) {
+        float pipe = 1. - smoothstep(.0, .12, abs(abs(ac) - wd * .24));
+        col = mix(col * .7, vec3(.085, .092, .105) * moon * 1.3, pipe);
+        float ph = fract(al * .09 - uTime * .22 + seed * 7.);
+        float run = smoothstep(0., .05, ph) * pow(1. - ph, 7.);
+        col += vec3(.1, .44, 1.2) * line(ac, wd * .07) * lit * (.3 + run * 1.7);
+      } else if (side > .5 && y >= H - .3) col *= .8 + .2 * step(.5, fract(al * 2.));
     }
     float ff = 1. - exp(-(uFogD * vDist) * (uFogD * vDist));
     col = mix(col, uFog, clamp(ff, 0., 1.));
@@ -816,7 +1122,7 @@ const vapourFragment = /* glsl */`
 
 /* ---------------- district names, written into the scene as the light reaches them ---------------- */
 const LABEL_W = 1024, LABEL_RH = 128; // atlas pixels; shown at half size in CSS pixels
-function labelAtlas(names: string[]) {
+function labelAtlas(names: string[], numbered = true) {
   const c = typeof document !== 'undefined' ? document.createElement('canvas') : null;
   if (c) { c.width = LABEL_W; c.height = LABEL_RH * 8; }
   const tex = c ? new THREE.CanvasTexture(c) : new THREE.Texture();
@@ -837,9 +1143,9 @@ function labelAtlas(names: string[]) {
       g.textBaseline = 'middle';
       g.font = `500 21px ${fam}`;
       g.fillStyle = 'rgba(169,214,255,0.8)';
-      const idx = String(DOMAINS.indexOf(nm) + 1).padStart(2, '0');
-      g.fillText(idx, 28, y0 + 41);
-      const w = g.measureText(idx).width;
+      const idx = numbered ? String(DOMAINS.indexOf(nm) + 1).padStart(2, '0') : '';
+      if (numbered) g.fillText(idx, 28, y0 + 41);
+      const w = numbered ? g.measureText(idx).width : -12;
       g.font = `500 27px ${fam}`;
       g.fillStyle = '#ffffff';
       g.fillText(nm, 28 + w + 12, y0 + 40);
@@ -862,15 +1168,15 @@ const labelVertex = /* glsl */`
     vA = uLab[int(aRow + .5)];
   }`;
 const labelFragment = /* glsl */`
-  uniform sampler2D uTex;
+  uniform sampler2D uTex; uniform float uGain;
   varying vec2 vUv; varying float vA;
   void main(){
     vec4 t = texture2D(uTex, vUv);
     float a = t.a * vA;
     if (a < .004) discard;
-    gl_FragColor = vec4(t.rgb * .62 * a, 1.);
+    gl_FragColor = vec4(t.rgb * uGain * a, 1.);
   }`;
-function Labels({ anchors, tex, lab }: { anchors: THREE.Vector3[]; tex: THREE.Texture; lab: { value: number[] } }) {
+function Labels({ anchors, tex, lab, gain = 0.62 }: { anchors: THREE.Vector3[]; tex: THREE.Texture; lab: { value: number[] }; gain?: number }) {
   const geo = useMemo(() => {
     const n = anchors.length;
     const an = new Float32Array(n * 4 * 3), co = new Float32Array(n * 4 * 2), row = new Float32Array(n * 4), idx: number[] = [];
@@ -891,9 +1197,9 @@ function Labels({ anchors, tex, lab }: { anchors: THREE.Vector3[]; tex: THREE.Te
   }, [anchors]);
   const mat = useMemo(() => new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, depthTest: false, ...ADD, fog: false,
-    uniforms: { uTex: { value: tex }, uRes: { value: new THREE.Vector2(1, 1) }, uLab: lab, uDpr: { value: 1 } },
+    uniforms: { uTex: { value: tex }, uRes: { value: new THREE.Vector2(1, 1) }, uLab: lab, uDpr: { value: 1 }, uGain: { value: gain } },
     vertexShader: labelVertex, fragmentShader: labelFragment,
-  }), [tex, lab]);
+  }), [tex, lab, gain]);
   useFrame((st) => { (mat.uniforms.uRes.value as THREE.Vector2).set(st.size.width, st.size.height); });
   return <mesh geometry={geo} material={mat} frustumCulled={false} renderOrder={9} />;
 }
@@ -973,6 +1279,429 @@ function Hub({ level, sink }: { level: { value: number }; sink: { value: number 
 /** a point along trunk k (0 N, 1 S, 2 E, 3 W) at radius r from the centre, following its pass */
 const TR = (k: number, r: number): P2 => (k === 0 ? [passC(-r, 0), -r] : k === 1 ? [passC(r, 1), r] : k === 2 ? [r, passC(r, 3)] : [-r, passC(-r, 2)]);
 
+/** where along it the valley's rim begins (the old trunk's start), and where it starts to gather into its road */
+const N_T0 = FX ? NC.findIndex((q) => q[1] > -150) / NC.length : 0;
+const N_T1 = FX ? NC.findIndex((q) => q[1] > -100) / NC.length : 0;
+/** the stream's point (and heading) nearest a given z */
+function ncAt(z: number): { p: P2; t: P2 } {
+  let bi = 0, bd = 1e9;
+  NC.forEach((q, i) => { const d = Math.abs(q[1] - z); if (d < bd) { bd = d; bi = i; } });
+  const a = NC[Math.max(0, bi - 1)], b = NC[Math.min(NC.length - 1, bi + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  return { p: NC[bi], t: [(b[0] - a[0]) / l, (b[1] - a[1]) / l] };
+}
+
+/* FX: the AI factory is laid into the basin like a processor die. The forge campus is the core. Round it run two
+   rings and seven spokes; beyond them the traces turn square: trunks out to a chamfered outer loop, each bend 45°.
+   Between the traces lie rectangular fields of units in exact rows, with dark ground between the fields. Traces never
+   cross except at a node. (Local coordinates: x east, z south, the forge at the origin.) */
+type Unit = { x: number; y: number; z: number; rot: number; type: number; d: number; seed: number };
+/** unit types: 0-2 compute block (6, 9, 12 m) · 3 model core · 4 cooling and power block · 5 beacon mast */
+const UNIT_LEN = [6, 9, 12, 2.4, 3.2, 1.2];
+/** an upright phone or tablet when the page opened (the town's names sit closer to the axis there) */
+const TALL0 = typeof window !== 'undefined' && isTallFrame(window.innerWidth / Math.max(1, window.innerHeight));
+const ZONES: { name: string; at: P2 }[] = [
+  // (all three stand close to the view's axis, so they are in frame together on an upright phone too)
+  { name: 'Training', at: [TALL0 ? -21 : -26, -58.5] },
+  { name: 'Fine-tuning', at: [TALL0 ? 21 : 26, -58.5] },
+  { name: 'Serving', at: TALL0 ? [6.5, 44] : [-8.5, 56] },
+];
+function cityPlan() {
+  const lines: { pts: P2[]; w: number }[] = [];
+  const units: Unit[] = [];
+  const W = (q: P2): P2 => [BX + q[0], BZ + q[1]];
+  const line = (pts: P2[], w: number) => lines.push({ pts: resample(pts.map(W), 2), w });
+  const unit = (x: number, z: number, rot: number, type: number) => units.push({ x: BX + x, y: 0, z: BZ + z, rot, type, d: Math.hypot(x, z), seed: (Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1 });
+  const T1 = 0.2, T2 = 0.12, T3 = 0.07;
+  // two rings, open to the south where the stream runs
+  for (const [r, gap] of [[37, 17], [46, 13]] as const) { const pts: P2[] = []; for (let d = gap; d <= 360 - gap; d += 2) { const a = (d * Math.PI) / 180; pts.push([Math.sin(a) * r, Math.cos(a) * r]); } line(pts, T1); }
+  // spokes: three square to the campus, four from its corners; the corner spokes run on and fork into two trunks
+  for (const [sx, sz] of [[1, 0], [-1, 0], [0, -1]] as const) line([[sx * 25.6, sz * 25.6], [sx * 72, sz * 70]], T1);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    line([[sx * 24.1, sz * 24.1], [sx * 38, sz * 38]], T1);
+    line([[sx * 38, sz * 38], [sx * 72, sz * 38]], T1);
+    line([[sx * 38, sz * 38], [sx * 38, sz * 70]], T1);
+  }
+  // the outer loop, its corners cut at 45°, open to the south
+  line([[38, 70], [50, 70], [72, 48], [72, -48], [50, -70], [-50, -70], [-72, -48], [-72, 48], [-50, 70], [-38, 70]], T2);
+  // fields of units: [x0, x1, z0, z1], block type, and the trunk each is fed from (axis, value)
+  const fields: [number, number, number, number, number, 'x' | 'z', number][] = [];
+  for (const m of [1, -1]) {
+    const X = (a: number, b: number): [number, number] => (m > 0 ? [a, b] : [-b, -a]);
+    fields.push([...X(5, 33), -66, -51, 2, 'x', 0]);
+    fields.push([...X(43, 62), -54, -43, 0, 'z', -38]);
+    fields.push([...X(51, 68), -33, -5, 1, 'z', 0]);
+    fields.push([...X(51, 68), 5, 33, 1, 'z', 0]);
+    fields.push([...X(43, 62), 43, 54, 0, 'z', 38]);
+    fields.push([...X(12, 33), 51, 66, 1, 'x', m * 38]);
+  }
+  for (const [x0, x1, z0, z1, type, ax, tv] of fields) {
+    const alongX = x1 - x0 >= z1 - z0, L = alongX ? x1 - x0 : z1 - z0, D = alongX ? z1 - z0 : x1 - x0;
+    const rows = Math.max(2, Math.floor((D + 1.4) / 3.8)), pitch = rows > 1 ? (D - 2.4) / (rows - 1) : 0;
+    // the cooling row stands on the side away from the core
+    const cmid = alongX ? (z0 + z1) / 2 : (x0 + x1) / 2, flip = cmid < 0;
+    for (let r = 0; r < rows; r++) {
+      const last = r === rows - 1, t = last ? 4 : type, len = UNIT_LEN[t], gap = last ? 1.5 : 1.6;
+      const n = Math.max(1, Math.floor((L + gap) / (len + gap))), span = n * len + (n - 1) * gap;
+      const across = (flip ? rows - 1 - r : r) * pitch + 1.2;
+      for (let k = 0; k < n; k++) {
+        const al = (L - span) / 2 + len / 2 + k * (len + gap);
+        if (alongX) unit(x0 + al, z0 + across, 0, t); else unit(x0 + across, z0 + al, Math.PI / 2, t);
+      }
+    }
+    // its outline, and one short feed from the trunk beside it
+    const e = 1.7, a0 = x0 - e, a1 = x1 + e, b0 = z0 - e, b1 = z1 + e;
+    line([[a0, b0], [a1, b0], [a1, b1], [a0, b1], [a0, b0]], T3);
+    if (ax === 'x') { const zc = (z0 + z1) / 2; line([[Math.abs(a0 - tv) < Math.abs(a1 - tv) ? a0 : a1, zc], [tv, zc]], T3); }
+    else { const xc = (x0 + x1) / 2; line([[xc, Math.abs(b0 - tv) < Math.abs(b1 - tv) ? b0 : b1], [xc, tv]], T3); }
+  }
+  // between the rings: short compute blocks, set round the core like pins round a die
+  for (let d = 24; d <= 336; d += 9.6) {
+    if (Math.abs(((d + 22.5) % 45) - 22.5) < 4.5) continue; // clear of the spokes
+    const a = (d * Math.PI) / 180; unit(Math.sin(a) * 41.5, Math.cos(a) * 41.5, a, 0);
+  }
+  // model cores: seven, each beside a node: where the three square spokes meet the outer ring, where the two northern
+  // corner spokes fork, and where the east and west trunks meet the loop
+  for (const [sx, sz] of [[1, 0], [-1, 0], [0, -1]] as const) unit(sx * 48.8 + Math.abs(sz) * 2.8, sz * 48.8 + Math.abs(sx) * 2.8, 0, 3);
+  for (const sx of [-1, 1]) unit(sx * 40.6, -40.6, 0, 3);
+  for (const sx of [-1, 1]) unit(sx * 74.8, 2.8, 0, 3);
+  // four beacon masts, on the corners of the core campus
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) unit(sx * 21.4, sz * 21.4, 0, 5);
+  const labels = ZONES.map((zn, i) => new THREE.Vector3(BX + zn.at[0], i === 2 ? 1.6 : 4.2, BZ + zn.at[1]));
+  return { lines, units, labels };
+}
+const CITY = FX ? cityPlan() : null;
+const CITY_NAMES = ['Model forge', ...ZONES.map((z) => z.name)];
+
+/** FX: the camera path of the factory chapter, travelled as one flowing curve. It leaves the valley past the dome's
+ *  eastern side and comes down beside the stream at the foot of the ridge; then it travels up the gully with it, low,
+ *  just behind and beside the light, slow at first, quicker on the climb, slowest at the top, the slope filling the
+ *  frame. Over the saddle it lifts and tips down as the basin opens, holds the whole town, then runs down the main
+ *  street over the nearest fields to the core, and ends on a slow turn round the forge. */
+function factoryKeys(): { wide: Key[]; tall: Key[] } {
+  type V3 = [number, number, number];
+  const gy = (x: number, z: number) => { let m = 0; for (const dx of [-5, 0, 5]) for (const dz of [-7, 0, 7]) m = Math.max(m, rockH(x + dx, z + dz)); return m; };
+  /** a free point, never lower than `clear` above the ground under it */
+  const A = (x: number, y: number, z: number, clear = 8): V3 => [x, Math.max(y, gy(x, z) + clear), z];
+  /** beside the stream at z: `off` east of it, `up` above the ground right there (never under 2.6 over the ground about it) */
+  const S = (z: number, off: number, up: number): V3 => {
+    // (its line is the stream's, with the bends eased: the light sweeps from side to side under a steadier camera)
+    let x = off, g = 0; for (const d of [-12, -6, 0, 6, 12]) x += ncAt(z + d).p[0] / 5;
+    for (const dx of [-3, 0, 3]) for (const dz of [-4, 0, 4]) g = Math.max(g, rockH(x + dx, z + dz));
+    return [x, Math.max(rockH(x, z) + up, g + 2.6), z];
+  };
+  /** a point on the stream at z, `up` above it, `dx` to the east */
+  const T = (z: number, up: number, dx = 0): V3 => { const q = ncAt(z).p; return [q[0] + dx, rockH(q[0], q[1]) + up, q[1]]; };
+  /** a point on a circle round the forge: bearing in degrees east of south, radius, height */
+  const O = (deg: number, r: number, y: number): V3 => { const a = (deg * Math.PI) / 180; return [BX + Math.sin(a) * r, y, BZ + Math.cos(a) * r]; };
+  const crest = rockH(SADX, RIDGE_Z);
+  const start: Key = [0, [0, 70, 186], [0, 0, -22], 46];
+  /** where the camera looks on the climb: the middle of the next stretch of stream, so a bend turns the view gently */
+  const ahead = (z: number, dx: number): V3 => {
+    let x = 0, y = 0, zz = 0;
+    for (const d of [14, 24, 36]) { const q = T(Math.max(z - d, RIDGE_Z - 2), 3.4, dx); x += q[0] / 3; y += q[1] / 3; zz += q[2] / 3; }
+    return [x, y, zz];
+  };
+  const path = (tall: boolean): Key[] => {
+    const K: Key[] = [start,
+      [0.1, A(tall ? 32 : 38, 60, 130), [16, 0, -44], 46],
+      [0.2, A(tall ? 56 : 62, 36, 40), [20, 4, -88], 46],
+      [0.27, A(ncAt(-50).p[0] + (tall ? 12 : 18), 13, -44, 6), ahead(-62, 4), 46],
+    ];
+    // the climb: from the foot of the ridge to just under the saddle
+    const n = 9, r0 = 0.32, r1 = 0.57, z0 = -78, z1 = -158;
+    for (let i = 0; i <= n; i++) {
+      const q = i / n, z = lerp(z0, z1, lerp(q, 1 - (1 - q) * (1 - q), 0.45));
+      const off = lerp(tall ? 4.5 : 7.5, tall ? 2.2 : 3, Math.pow(q, 0.8)), up = lerp(3.8, 3.3, q);
+      K.push([lerp(r0, r1, q), S(z, off, up), ahead(z, lerp(tall ? 0 : 4, 0, q)), 46]);
+    }
+    if (tall) K.push(
+      [0.62, A(SADX + 0.5, crest + 9, RIDGE_Z - 2, 6), [BX, 10, BZ + 70], 50],
+      // (the view is tipped up a little: the town sits in the lower two thirds, its title in the sky above it)
+      [0.69, A(SADX + 1, crest + 30, RIDGE_Z - 8, 12), [BX, 0, BZ - 34], 56],
+      [0.77, A(SADX + 1, crest + 34, RIDGE_Z - 16, 12), [BX, 0, BZ - 40], 56],
+      [0.835, [BX + 6, 32, BZ + 102], [BX, 4, BZ + 6], 52],
+      [0.91, [BX + 7, 11, BZ + 72], [BX, 9, BZ + 4], 46],
+      [0.95, [BX + 2, 26, BZ + 68], [BX, 8, BZ + 4], 44],
+      [1, O(-12, 62, 40), [BX, 7, BZ + 4], 42],
+    ); else K.push(
+      [0.62, A(SADX + 1, crest + 7, RIDGE_Z - 2, 5), [BX, 8, BZ + 64], 45],
+      [0.69, A(SADX + 2, crest + 18, RIDGE_Z - 6, 10), [BX - 15, 0, BZ + 24], 42],
+      [0.77, A(SADX + 3, crest + 20, RIDGE_Z - 13, 10), [BX - 17, 0, BZ + 16], 41],
+      [0.835, [BX + 14, 22, BZ + 100], [BX - 2, 3, BZ + 28], 42],
+      [0.895, [BX + 11, 7.5, BZ + 76], [BX - 4, 4, BZ + 8], 43],
+      [0.95, [BX - 5, 26, BZ + 71], [BX - 14, 2, BZ + 15], 43],
+      // the last words stand in the left third, so the core rides right of centre
+      [1, O(-14, 72, 46), [BX - 22, 0, BZ + 20], 42],
+    );
+    return K;
+  };
+  return { wide: path(false), tall: path(true) };
+}
+if (FX) { const k = factoryKeys(); FACTORY_KEYS.wide = k.wide; FACTORY_KEYS.tall = k.tall; }
+
+/* ---------------- FX: the forge, at the heart of the factory. The streams start here: a column of light held in a
+   ribbed cage on a stepped plinth, a ring of light at its crown. ---------------- */
+function Forge({ level, time }: { level: { value: number }; time: { value: number } }) {
+  const m = useMemo(() => {
+    const fogU = { uFog: { value: new THREE.Color('#13213d') }, uFogD: { value: RIG.network.fog[1] } };
+    const solid = (alb: string) => new THREE.ShaderMaterial({
+      fog: false, uniforms: { uAlb: { value: new THREE.Color(alb) }, uL: level, uGlass: { value: 0 }, ...fogU },
+      vertexShader: solidVertex, fragmentShader: solidFragment,
+    });
+    const cage = new THREE.ShaderMaterial({
+      fog: false, side: THREE.DoubleSide, uniforms: { uL: level, ...fogU },
+      vertexShader: solidVertex,
+      fragmentShader: /* glsl */`uniform float uL; uniform vec3 uFog; uniform float uFogD; varying vec3 vN; varying vec3 vW; varying vec2 vUv;
+        void main(){
+          float rib = abs(fract(vUv.x * 16. + .5) - .5), ring = abs(fract(vUv.y * 5. + .5) - .5);
+          float keep = max(1. - smoothstep(.1, .1 + fwidth(vUv.x * 16.), rib), 1. - smoothstep(.05, .05 + fwidth(vUv.y * 5.), ring));
+          if (keep < .5) discard;
+          vec3 n = normalize(vN) * (gl_FrontFacing ? 1. : -1.);
+          float diff = max(dot(n, normalize(vec3(.3, .55, -1.))), 0.);
+          float fill = max(dot(n, normalize(vec3(-.4, .8, .5))), 0.);
+          vec3 col = vec3(.07, .078, .092) * (vec3(.42, .58, 1.) * diff * 1.1 + vec3(.16, .2, .3) * fill * .35 + .08);
+          col += vec3(.05, .28, .9) * uL * (gl_FrontFacing ? .1 : .6);   // the core lights the inside of the cage
+          float d = length(cameraPosition - vW), ff = 1. - exp(-(uFogD * d) * (uFogD * d));
+          gl_FragColor = vec4(mix(max(col, vec3(0.)), uFog, ff), 1.);
+        }`,
+    });
+    const glowV = `varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position,1.); vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }`;
+    const add = { transparent: true, depthWrite: false, ...ADD, fog: false } as const;
+    const core = new THREE.ShaderMaterial({
+      ...add, uniforms: { uL: level, uTime: time }, vertexShader: glowV,
+      fragmentShader: /* glsl */`uniform float uL; uniform float uTime; varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+        void main(){
+          float f = abs(dot(normalize(vN), vV)); f *= f;
+          float flow = .76 + .24 * sin(vUv.y * 22. + uTime * 2.6);
+          float a = (.22 + .78 * f) * flow * uL;
+          vec3 col = mix(vec3(.07, .42, 1.3), vec3(.62, .88, 1.5), f);
+          gl_FragColor = vec4(min(col * a * 1.25, vec3(2.2)), 1.);
+        }`,
+    });
+    const ring = new THREE.ShaderMaterial({
+      ...add, uniforms: { uL: level }, vertexShader: glowV,
+      fragmentShader: `uniform float uL; varying vec2 vUv; void main(){ gl_FragColor = vec4(vec3(.36, .72, 1.4) * uL * 1.3, 1.); }`,
+    });
+    const col = new THREE.ShaderMaterial({
+      ...add, side: THREE.DoubleSide, uniforms: { uL: level }, vertexShader: glowV,
+      fragmentShader: `uniform float uL; varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+        void main(){ float f = abs(dot(normalize(vN), vV)); float a = pow(1. - vUv.y, 2.6) * f * f * uL * .26; gl_FragColor = vec4(min(vec3(.3, .58, 1.3) * a, vec3(3.)), 1.); }`,
+    });
+    const halo = new THREE.ShaderMaterial({
+      ...add, uniforms: { uL: level }, vertexShader: glowV,
+      fragmentShader: `uniform float uL; varying vec2 vUv; void main(){ float d = length(vUv - .5) * 2.; float a = (exp(-d * d * 7.) * .18 + exp(-d * 3.) * .04) * uL; gl_FragColor = vec4(vec3(.1, .34, 1.) * a, 1.); }`,
+    });
+    return { stone: solid('#14171d'), roof: solid('#101318'), dark: solid('#07090d'), cage, core, ring, col, halo };
+  }, [level, time]);
+  return (
+    <group position={[BX, 0, BZ]}>
+      <group scale={1.5}>
+        <mesh material={m.stone} position={[0, 0.27, 0]}><cylinderGeometry args={[3.5, 3.8, 0.5, 64]} /></mesh>
+        <mesh material={m.stone} position={[0, 0.7, 0]}><cylinderGeometry args={[2.55, 2.75, 0.36, 56]} /></mesh>
+        <mesh material={m.dark} position={[0, 4.4, 0]}><cylinderGeometry args={[0.5, 0.5, 7.2, 24]} /></mesh>
+        <mesh material={m.core} position={[0, 4.4, 0]} renderOrder={4}><cylinderGeometry args={[0.92, 0.92, 7.0, 40, 1, true]} /></mesh>
+        <mesh material={m.cage} position={[0, 4.45, 0]}><cylinderGeometry args={[1.8, 1.8, 7.1, 64, 1, true]} /></mesh>
+        <mesh material={m.roof} position={[0, 8.2, 0]}><cylinderGeometry args={[1.85, 2.1, 0.42, 56]} /></mesh>
+        <mesh material={m.ring} position={[0, 8.46, 0]} rotation-x={Math.PI / 2} renderOrder={4}><torusGeometry args={[1.98, 0.05, 8, 72]} /></mesh>
+        <mesh material={m.roof} position={[0, 8.82, 0]}><cylinderGeometry args={[0.5, 1.5, 0.8, 40]} /></mesh>
+      </group>
+      <mesh material={m.col} position={[0, 13.8 + 14, 0]}><cylinderGeometry args={[0.9, 0.36, 28, 40, 1, true]} /></mesh>
+      <mesh material={m.halo} rotation-x={-Math.PI / 2} position={[0, 0.1, 0]}><planeGeometry args={[84, 84]} /></mesh>
+    </group>
+  );
+}
+
+/* ---------------- FX: the town of small units round the heart campus ----------------
+   Four unit types, each one merged geometry drawn instanced; one shared material. Dark bodies lit like the halls,
+   with their own cyan light (aE.x) on the parts that glow. Each stands on a small pad of light, and from far off
+   a point of light marks it, so the whole basin reads as a field of nodes on the routes. */
+function unitGeometry(type: number) {
+  type Piece = [THREE.BufferGeometry, number, number]; // geometry, own light 0..1, tone
+  const box = (sx: number, sy: number, sz: number, x: number, y: number, z: number) => { const g = new THREE.BoxGeometry(sx, sy, sz); g.translate(x, y + sy / 2, z); return g; };
+  const cyl = (rt: number, rb: number, h: number, seg: number, y: number, x = 0, z = 0) => { const g = new THREE.CylinderGeometry(rt, rb, h, seg); g.translate(x, y + h / 2, z); return g; };
+  const ring = (r: number, t: number, y: number, x = 0, z = 0) => { const g = new THREE.TorusGeometry(r, t, 6, 32); g.rotateX(Math.PI / 2); g.translate(x, y, z); return g; };
+  const P: Piece[] = [];
+  if (type <= 2) {
+    // compute block: a long, low graphite slab. A thin seam of light runs along its foot; a recessed glazed band on
+    // each long side shows the racks' lights
+    const L = UNIT_LEN[type];
+    P.push([box(L, 0.16, 2.5, 0, 0, 0), 0, 0.7]);
+    P.push([box(L - 0.2, 1.45, 2.3, 0, 0.16, 0), 0, 1]);
+    P.push([box(L - 0.5, 0.05, 2.1, 0, 1.61, 0), 0, 1.25]);
+    for (const sz of [-1, 1]) {
+      P.push([box(L - 0.3, 0.05, 0.03, 0, 0.19, sz * 1.16), 1, 1]);
+      P.push([box(L - 1, 0.46, 0.02, 0, 0.78, sz * 1.152), 0.2, 0.5]);
+      const n = Math.floor((L - 1.2) / 0.44);
+      for (let k = 0; k < n; k++) if ((k * 7 + type * 3) % 5 !== 0) P.push([box(0.16, 0.26, 0.02, -(n - 1) * 0.22 + k * 0.44, 0.88, sz * 1.163), 0.85, 1]);
+    }
+  } else if (type === 3) {
+    // model core: a slim glass prism on a dark plinth, lit from within (one department's model). Own light 2 marks
+    // the glass: the shader gives it an inner glow, brighter at the foot and the cap, and thin bright edges
+    P.push([box(2.3, 0.3, 2.3, 0, 0, 0), 0, 0.85]);
+    P.push([box(1.5, 0.2, 1.5, 0, 0.3, 0), 0, 1.2]);
+    P.push([box(1.16, 0.045, 1.16, 0, 0.5, 0), 1, 1]);
+    P.push([box(1.0, 4.0, 1.0, 0, 0.5, 0), 2, 1]);
+    P.push([box(1.12, 0.09, 1.12, 0, 4.5, 0), 0, 1.3]);
+    P.push([box(0.34, 0.07, 0.34, 0, 4.59, 0), 1, 1]);
+  } else if (type === 4) {
+    // cooling and power block: low and square, a recessed round intake, fine fins, one small status strip
+    P.push([box(3.2, 1.25, 3.2, 0, 0, 0), 0, 1]);
+    P.push([cyl(1.12, 1.12, 0.03, 28, 1.25), 0, 0.35]);
+    P.push([ring(1.14, 0.045, 1.28), 0, 1.5]);
+    P.push([cyl(0.2, 0.2, 0.08, 10, 1.26), 0, 1.3]);
+    for (let k = 0; k < 9; k++) for (const sz of [-1, 1]) P.push([box(0.06, 0.8, 0.08, -1.2 + k * 0.3, 0.25, sz * 1.63), 0, 1.4]);
+    P.push([box(0.03, 0.06, 0.9, 1.61, 0.95, 0), 1, 1]);
+  } else {
+    // beacon: a thin mast with one small ring of light
+    P.push([cyl(0.34, 0.42, 0.22, 12, 0), 0, 1]);
+    P.push([cyl(0.06, 0.1, 8.4, 8, 0.22), 0, 1.25]);
+    P.push([ring(0.62, 0.04, 8.1), 1, 1]);
+  }
+  const pos: number[] = [], nor: number[] = [], em: number[] = [];
+  for (const [g0, e, tone] of P) {
+    const g = g0.index ? g0.toNonIndexed() : g0;
+    const p = g.attributes.position.array, n = g.attributes.normal.array;
+    for (let i = 0; i < p.length; i += 3) { pos.push(p[i], p[i + 1], p[i + 2]); nor.push(n[i], n[i + 1], n[i + 2]); em.push(e, tone); }
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nor), 3));
+  out.setAttribute('aE', new THREE.BufferAttribute(new Float32Array(em), 2));
+  return out;
+}
+function UnitSet({ units, type, mat }: { units: Unit[]; type: number; mat: THREE.Material }) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  const geo = useMemo(() => {
+    const g = unitGeometry(type);
+    g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(new Float32Array(units.map((o) => o.d)), 1));
+    return g;
+  }, [units, type]);
+  useLayoutEffect(() => {
+    const im = ref.current; if (!im) return;
+    const o = new THREE.Object3D();
+    units.forEach((b, i) => { o.position.set(b.x, b.y, b.z); o.rotation.set(0, b.rot, 0); o.updateMatrix(); im.setMatrixAt(i, o.matrix); });
+    im.instanceMatrix.needsUpdate = true;
+  }, [units]);
+  return <instancedMesh ref={ref} args={[geo, mat, units.length]} frustumCulled={false} renderOrder={1} />;
+}
+function City({ level, time, mask, maskB }: { level: { value: number }; time: { value: number }; mask: { value: THREE.Vector3 }; maskB: { value: THREE.Vector3 } }) {
+  const city = CITY!;
+  const m = useMemo(() => {
+    const fogU = { uFog: { value: new THREE.Color('#13213d') }, uFogD: { value: RIG.network.fog[1] } };
+    const unit = new THREE.ShaderMaterial({
+      fog: false, uniforms: { uL: level, uTime: time, ...fogU },
+      vertexShader: /* glsl */`attribute vec2 aE; attribute float aSeed; varying vec3 vN; varying vec3 vW; varying vec3 vL; varying vec2 vE; varying float vS;
+        void main(){ vE = aE; vS = aSeed; vL = position; vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.); vW = w.xyz; vN = normalize(mat3(instanceMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`,
+      fragmentShader: /* glsl */`uniform float uL; uniform float uTime; uniform vec3 uFog; uniform float uFogD; varying vec3 vN; varying vec3 vW; varying vec3 vL; varying vec2 vE; varying float vS;
+        void main(){
+          vec3 n = normalize(vN);
+          float diff = max(dot(n, normalize(vec3(.3, .55, -1.))), 0.), fill = max(dot(n, normalize(vec3(-.4, .8, .5))), 0.);
+          // dark graphite bodies: what reads from the ridge is their light, not their shape
+          vec3 col = vec3(.036, .04, .05) * vE.y * (vec3(.42, .58, 1.) * diff * 1.1 + vec3(.16, .2, .3) * fill * .35 + .06);
+          col += vec3(.004, .014, .04) * uL;   // its own light on its body
+          // light goes out from the core in waves (vS: distance from the forge): a sharp front, a long tail behind it;
+          // each unit flares as the front passes
+          float q = fract(uTime * .22 - vS * .028), wave = smoothstep(0., .05, q) * pow(1. - q, 3.2);
+          if (vE.x > 1.5) {
+            // the glass of a model core
+            float h = clamp((vL.y - .5) / 4., 0., 1.), m = min(abs(vL.x), abs(vL.z));
+            float edge = smoothstep(.44, .49, m), fil = exp(-m * m * 70.);
+            float g = pow(1. - h, 2.6) + pow(h, 5.) * .85;
+            float fr = pow(1. - max(dot(n, normalize(cameraPosition - vW)), 0.), 3.);
+            col = vec3(.006, .024, .075) + vec3(.03, .09, .26) * fr;
+            col += (vec3(.04, .36, 1.3) * (.035 + .95 * g) + vec3(.42, .8, 1.5) * (fil * (.16 + .84 * g) + edge * .5)) * uL * (.75 + .7 * wave);
+          } else {
+            float e = min(vE.x, 1.);
+            col += mix(vec3(.04, .36, 1.3), vec3(.3, .72, 1.5), e * e * .5) * e * uL * (.6 + 1.5 * wave);
+          }
+          col = min(col, vec3(2.4));
+          float d = length(cameraPosition - vW), ff = 1. - exp(-(uFogD * d) * (uFogD * d));
+          gl_FragColor = vec4(mix(max(col, vec3(0.)), uFog, ff), 1.);
+        }`,
+    });
+    unit.uniforms.uFogD = { value: 0.0027 };   // the basin's air is clear: the town stays dark and sharp from the ridge
+    const add = { transparent: true, depthWrite: false, ...ADD, fog: false } as const;
+    // the pad of light each unit stands on: a soft pool with a crisp square edge, like a lit plot seen from the ridge
+    const pad = new THREE.ShaderMaterial({
+      ...add, uniforms: { uL: level, uTime: time, uFogD: { value: 0.0032 } },
+      vertexShader: /* glsl */`attribute float aSeed; uniform float uFogD; uniform float uTime; varying vec2 vUv; varying float vA;
+        void main(){ vUv = uv; vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.); float d = length(cameraPosition - w.xyz);
+          float q = fract(uTime * .22 - aSeed * .028), wave = smoothstep(0., .05, q) * pow(1. - q, 3.2);
+          vA = exp(-(uFogD * d) * (uFogD * d)) * (1. + 1.1 * smoothstep(40., 150., d)) * (.55 + 1.5 * wave); gl_Position = projectionMatrix * viewMatrix * w; }`,
+      fragmentShader: /* glsl */`uniform float uL; varying vec2 vUv; varying float vA;
+        void main(){ vec2 q = abs(vUv - .5) * 2.; float r = length(q), sq = max(q.x, q.y);
+          float a = exp(-r * r * 3.2) * (1. - smoothstep(.7, 1., sq)) * .27 * vA * uL;
+          gl_FragColor = vec4(vec3(.05, .27, 1.) * a, 1.); }`,
+    });
+    // far off a unit is smaller than a pixel: a point of light holds its place
+    const dot = new THREE.ShaderMaterial({
+      ...add, uniforms: { uL: level, uDpr: { value: 1 }, uFogD: { value: 0.0032 }, uTime: time, uMask: mask, uMaskB: maskB },
+      vertexShader: /* glsl */`attribute float aSeed; uniform float uDpr; uniform float uFogD; uniform float uTime; uniform float uL; uniform vec3 uMask; uniform vec3 uMaskB; varying float vA;
+        void main(){ vec4 w = modelMatrix * vec4(position, 1.); float d = length(cameraPosition - w.xyz);
+          float q = fract(uTime * .22 - aSeed * .028);
+          vA = uL * smoothstep(30., 90., d) * exp(-(uFogD * d) * (uFogD * d)) * (.5 + 1.1 * smoothstep(0., .05, q) * pow(1. - q, 3.2));
+          gl_PointSize = uDpr * clamp(150. / d, 1.7, 4.2);
+          gl_Position = projectionMatrix * viewMatrix * w;
+          float xf = (gl_Position.x / gl_Position.w) * .5 + .5;
+          vA *= mix(1., .25 + .75 * smoothstep(uMask.y * .4, uMask.y, xf), uMask.z); }`,
+      fragmentShader: /* glsl */`varying float vA; void main(){ vec2 q = gl_PointCoord - .5; float a = exp(-dot(q, q) * 9.) * vA; if (a < .004) discard; gl_FragColor = vec4(vec3(.3, .7, 1.45) * a * .9, 1.); }`,
+    });
+    // the traces: trunks bright, branches faint; pulses run outward from the core as rings, a sharp head and a tail
+    // (the line's width rides in the seed's place, which the town does not use: it sets the tier)
+    const route = new THREE.ShaderMaterial({
+      ...add, uniforms: { uPx: { value: 0.001 }, uTime: { value: 0 }, uO: { value: 1 }, uFogD: { value: 0.003 } },
+      vertexShader: lineVertex.replace('vSeed = aSeed;', 'vSeed = aW;'),
+      fragmentShader: /* glsl */`uniform float uTime; uniform float uO; uniform float uFogD;
+        varying float vSide; varying float vD; varying float vT; varying float vK; varying float vSeed; varying float vA; varying float vDist;
+        void main(){
+          float prof = 1. - abs(vSide); prof *= prof;
+          float tier = smoothstep(.07, .2, vSeed);
+          float q = fract(uTime * .22 - vD * .028);
+          float comet = smoothstep(0., .03, q) * pow(1. - q, 5.);
+          float I = mix(.2, .78, tier) + comet * mix(1.1, 2.9, tier);
+          float a = I * prof * vA * uO * exp(-(uFogD * vDist) * (uFogD * vDist)) * smoothstep(1., 6., vDist);
+          vec3 col = mix(vec3(.04, .24, 1.), vec3(.5, .82, 1.5), clamp(comet * .9, 0., 1.));
+          gl_FragColor = vec4(min(col * a, vec3(3.)), 1.);
+        }`,
+    });
+    return { unit, pad, dot, route };
+  }, [level, time, mask, maskB]);
+  const g = useMemo(() => {
+    const sets = [0, 1, 2, 3, 4, 5].map((t) => city.units.filter((o) => o.type === t));
+    // (every trace shares one clock, and its distance from the forge: the pulses go out as rings, in step with the units)
+    const lines: Line[] = city.lines.map((r) => ({ pts: r.pts.map((q) => new THREE.Vector3(q[0], finalH(q[0], q[1]) + ROAD_Y, q[1])), w: r.w, d: r.pts.map((q) => Math.hypot(q[0] - BX, q[1] - BZ)), kind: 0, seed: 0 }));
+    const dots = new THREE.BufferGeometry();
+    dots.setAttribute('position', new THREE.BufferAttribute(new Float32Array(city.units.flatMap((o) => [o.x, o.y + (o.type === 5 ? 8.1 : o.type === 3 ? 2.6 : 1.2), o.z])), 3));
+    dots.setAttribute('aSeed', new THREE.BufferAttribute(new Float32Array(city.units.map((o) => o.d)), 1));
+    dots.boundingSphere = new THREE.Sphere(new THREE.Vector3(), SIZE * 2);
+    const plane = new THREE.PlaneGeometry(1, 1); plane.rotateX(-Math.PI / 2);
+    plane.setAttribute('aSeed', new THREE.InstancedBufferAttribute(new Float32Array(city.units.map((o) => o.d)), 1));
+    return { sets, routes: buildLines(lines), dots, plane };
+  }, [city]);
+  const pads = useRef<THREE.InstancedMesh>(null);
+  useLayoutEffect(() => {
+    const im = pads.current; if (!im) return;
+    const o = new THREE.Object3D();
+    city.units.forEach((b, i) => { o.position.set(b.x, b.y + 0.09, b.z); o.rotation.set(0, b.rot, 0); o.scale.set(UNIT_LEN[b.type] + 3.4, 1, b.type === 5 ? 4 : 6); o.updateMatrix(); im.setMatrixAt(i, o.matrix); });
+    im.instanceMatrix.needsUpdate = true;
+  }, [city]);
+  useFrame((st) => {
+    const cam = st.camera as THREE.PerspectiveCamera;
+    m.route.uniforms.uTime.value = time.value;
+    m.route.uniforms.uPx.value = (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2)) / Math.max(1, st.size.height * st.viewport.dpr);
+    m.route.uniforms.uO.value = level.value * 0.9;
+    m.dot.uniforms.uDpr.value = st.viewport.dpr;
+  });
+  return (
+    <group>
+      <mesh geometry={g.routes} material={m.route} frustumCulled={false} renderOrder={2} />
+      <instancedMesh ref={pads} args={[g.plane, m.pad, city.units.length]} frustumCulled={false} renderOrder={2} />
+      {g.sets.map((set, t) => set.length > 0 && <UnitSet key={t} units={set} type={t} mat={m.unit} />)}
+      <points geometry={g.dots} material={m.dot} frustumCulled={false} renderOrder={6} />
+    </group>
+  );
+}
+
 /* ---------------- the world ---------------- */
 export default function NetworkWorld() {
   const root = useRef<THREE.Group>(null);
@@ -1009,6 +1738,8 @@ export default function NetworkWorld() {
       lines.push({ pts: pts.map((q) => v3(q)), w: 0.1, d: s.map((x) => D[i + 1] + x * 0.35), kind: 0, seed: R() });
     });
     const maxD = Math.max(...D.filter((x) => Number.isFinite(x)));
+    // FX: the factory's perimeter road
+    if (FX) { const pts = roundedRect(BX, BZ, 25, 25, 3.2), sl = arcLen(pts); lines.push({ pts: pts.map((q) => v3(q)), w: 0.13, d: sl.map((x) => maxD - 34 + x * 0.2), kind: 0, seed: R() }); }
     // the hub's two octagonal rings light last, with the brain
     for (const [r, w] of [[10.6, 0.09]] as const) {
       const pts: P2[] = []; for (let k = 0; k <= 8; k++) { const a = (k / 8) * Math.PI * 2 + Math.PI / 8; pts.push([Math.cos(a) * r, Math.sin(a) * r]); }
@@ -1030,17 +1761,27 @@ export default function NetworkWorld() {
        braid up close, never as a web of wires. (Groups 4 and 5, the old feeders, are left empty.) */
     const bundles: Bundle[] = [];
     for (let k = 0; k < 4; k++) {
+      // FX: the northern trunk is the stream the last chapter rides: thick, and it starts at the factory
+      if (FX && k === 0) {
+        bundles.push({ c: NC, n: SMALL ? 18 : 40, w: (t) => { const z = NC[Math.round(t * (NC.length - 1))][1]; return lerp(4.0, 2.3, sstep(-106, -122, z) * sstep(RIDGE_Z - 96, RIDGE_Z - 24, z)) * lerp(0.65, 1, sstep(0, 0.05, t)) * lerp(1, 0.16, sstep(N_T1, 1, t)); }, g: 0, lift: 0.55, seed: R(), bright: 1.35, halo: SMALL ? 3.6 : 5 });
+        continue;
+      }
       const c: P2[] = []; for (let r = STRAND_R0; r >= PLAIN - 1; r -= 1.6) c.push(TR(k, r));
       bundles.push({ c, n: 7, w: (t) => lerp(2.4, 0.6, Math.pow(t, 0.8)), g: k, lift: 0.55, seed: R(), bright: 2.2 });
     }
+    if (FX) {
+      // the ridge line no longer crosses the stream: it comes in from either side and fades out well short of it
+      for (const sg of [-1, 1]) bundles.push({ c: spline([[sg * 205, -46], [sg * 140, -94], [sg * 84, -116], [sg * 58, -121]], 1.8), n: 5, w: (t) => 1.5 * (0.7 + 0.3 * Math.sin(Math.min(1, t * 1.4) * Math.PI)), g: 7, lift: 1.0, seed: R(), bright: 1.7 });
+    } else
     // the impact shot: one calm line along the far ridge, behind the campuses
     bundles.push({ c: spline([[-205, -46], [-140, -94], [-70, -118], [0, -125], [70, -118], [140, -94], [205, -46]], 1.8), n: 6, w: (t) => 1.6 * (0.7 + 0.4 * Math.sin(t * Math.PI)), g: 7, lift: 1.2, seed: R(), bright: 1.8 });
 
     const strands = bundles.flatMap((b) => strandsOf(b, R));
     // sparkles ride just above the strands
-    const SP = 150, sp = new Float32Array(SP * 3), si = new Float32Array(SP * 4);
+    const SP = FX ? (SMALL ? 240 : 420) : 150, sp = new Float32Array(SP * 3), si = new Float32Array(SP * 4);
     for (let i = 0; i < SP; i++) {
-      const s = strands[Math.floor(R() * strands.length)], k = Math.floor(R() * s.pts.length), p = s.pts[k];
+      let s = strands[Math.floor(R() * strands.length)]; if (s.b > 5) s = strands[0];
+      const k = Math.floor(R() * s.pts.length), p = s.pts[k];
       sp.set([p.x + (R() - 0.5) * 0.8, p.y + 0.15 + R() * R() * 1.2, p.z + (R() - 0.5) * 0.8], i * 3);
       si.set([s.g, k / (s.pts.length - 1), R(), 1.4 + R() * R() * 2], i * 4);
     }
@@ -1089,19 +1830,32 @@ export default function NetworkWorld() {
     return () => { alive = false; };
   }, [atlas]);
 
+  // FX: names in the town, written the same way: the forge, and the three clusters round it
+  const atlasF = useMemo(() => (FX ? labelAtlas(CITY_NAMES, false) : null), []);
+  const anchorsF = useMemo(() => (CITY ? [new THREE.Vector3(BX, TALL0 ? 9.5 : 14.2, BZ), ...CITY.labels] : []), []);
+  useEffect(() => {
+    if (!atlasF) return;
+    atlasF.draw();
+    let alive = true;
+    document.fonts?.ready.then(() => { if (alive) atlasF.draw(); });
+    return () => { alive = false; };
+  }, [atlasF]);
+
   const u = useMemo(() => ({
     sink: { value: 0 }, time: { value: 0 }, clock: { value: 0 }, fan: { value: 1 }, lv: { value: new Array(8).fill(0) as number[] }, hub: { value: 0 }, dome: { value: 0 },
-    lab: { value: new Array(8).fill(0) as number[] }, sky: { value: 0 },
+    lab: { value: new Array(8).fill(0) as number[] }, labF: { value: new Array(8).fill(0) as number[] }, sky: { value: 0 },
   }), []);
   const terrain = useMemo(() => ({
     geo: terrainGeometry(),
+    north: FX ? terrainGeometry(SIZE, SMALL ? 230 : 310, -SIZE, SMALL ? 230 : 310, true) : null,
     mat: new THREE.ShaderMaterial({
       fog: false,
       uniforms: {
-        uSink: u.sink, uFog: { value: new THREE.Color('#13213d') }, uFogD: { value: RIG.network.fog[1] }, uGrid: { value: 0 }, uRidge: { value: 0 }, uDome: u.dome,
+        uSink: u.sink, uFog: { value: new THREE.Color('#13213d') }, uFogD: { value: RIG.network.fog[1] }, uGrid: { value: 0 }, uRidge: { value: 0 }, uDome: u.dome, uFB: { value: new THREE.Vector3(BX, BZ, FX ? 1 : 0) },
         uD: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 1, 0)) },
       },
-      vertexShader: terrainVertex, fragmentShader: terrainFragment,
+      // (phones: the rock's finest octave and its grain are left out; the strata and the ridged relief stay)
+      vertexShader: terrainVertex, fragmentShader: (SMALL ? '#define LITE\n' : '') + terrainFragment,
     }),
   }), [u]);
   const facMat = useMemo(() => facilityMaterial(u.lv, u.sink, u.clock, u.fan), [u]);
@@ -1127,7 +1881,7 @@ export default function NetworkWorld() {
   const arcMat = useMemo(() => lineMaterial(), []);
   const strandMat = useMemo(() => new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, ...ADD, fog: false,
-    uniforms: { uPx: { value: 0.001 }, uDraw: { value: new Array(8).fill(1) }, uFire: { value: new Array(8).fill(1.2) }, uO: { value: new Array(8).fill(1) }, uTime: { value: 0 }, uFogD: { value: 0.003 }, uMask: { value: new THREE.Vector3(1, 0, 0) }, uMaskB: { value: new THREE.Vector3(1, 0, 0) } },
+    uniforms: { uPx: { value: 0.001 }, uDraw: { value: new Array(8).fill(1) }, uFire: { value: new Array(8).fill(1.2) }, uO: { value: new Array(8).fill(1) }, uTime: { value: 0 }, uFogD: { value: 0.003 }, uMask: { value: new THREE.Vector3(1, 0, 0) }, uMaskB: { value: new THREE.Vector3(1, 0, 0) }, uFat: { value: FX ? 1 : 0 } },
     vertexShader: strandVertex, fragmentShader: strandFragment,
   }), []);
   const sparkMat = useMemo(() => new THREE.ShaderMaterial({
@@ -1139,9 +1893,9 @@ export default function NetworkWorld() {
   const anchors = useMemo(() => {
     const at = (name: string) => { const i = names.indexOf(name); const a = L.anchors[i]; return new THREE.Vector3(a.x, a.y + 1.2, a.z); };
     return [
-      { id: 'net-energy', pos: at('Energy') },
-      { id: 'net-water', pos: at('Water resources') },
-      { id: 'net-citizen', pos: at('Citizen services') },
+      { id: 'net-energy', pos: at(DOMAINS[0]) },
+      { id: 'net-water', pos: at(DOMAINS[1]) },
+      { id: 'net-citizen', pos: at(DOMAINS[6]) },
       { id: 'net-brain', pos: new THREE.Vector3(0, CROWN_TOP + 0.8, 0) },
     ];
   }, [L, names]);
@@ -1154,7 +1908,8 @@ export default function NetworkWorld() {
     if (!on) return;
     const F = !!director.force;
     const rn = progressOf('network'), ri = progressOf('impact');
-    const inImpact = director.chapter === 'impact' || director.chapter === 'close';
+    const inFac = director.chapter === 'factory', rf = inFac ? director.r : 0; // FX: the last chapter, still this world
+    const inImpact = director.chapter === 'impact' || director.chapter === 'close' || inFac;
     const full = inImpact || F;
     const cam = st.camera as THREE.PerspectiveCamera;
     const px = (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2)) / Math.max(1, st.size.height * st.viewport.dpr);
@@ -1176,6 +1931,7 @@ export default function NetworkWorld() {
     Dw[1] = full ? 1 : lerp(0.4, 1, smooth(0.0, 0.3, rn));
     Dw[4] = full ? 1 : lerp(0.52, 1, smooth(0.0, 0.24, rn));
     Dw[0] = Dw[2] = Dw[3] = full ? 1 : lerp(0.12, 1, smooth(0.06, 0.44, rn));
+    if (FX && !full) Dw[0] = N_T0 + (1 - N_T0) * Dw[0]; // the longer northern trunk reaches the valley when the others do
     Dw[5] = full ? 1 : lerp(0.2, 1, smooth(0.04, 0.42, rn));
     Fi[4] = Fi[5] = fireAt(0.42);
     Fi[0] = Fi[1] = Fi[2] = Fi[3] = fireAt(0.46);
@@ -1184,16 +1940,17 @@ export default function NetworkWorld() {
     Fi[6] = Fi[7] = 1.2;
     for (let k = 0; k < 8; k++) Op[k] = 1;
     if (inImpact) { const q = 1 - smooth(0.45, 0.8, ri) * 0.4; Op[0] = Op[1] = Op[2] = Op[3] = q; }
+    if (inFac) Op[0] = lerp(Op[0], 1, smooth(0.12, 0.32, rf));
     strandMat.uniforms.uTime.value = u.time.value;
     strandMat.uniforms.uPx.value = px;
     sparkMat.uniforms.uDpr.value = st.viewport.dpr;
     // keep the left rail clear always, and the text column while a side beat is up (wide screens only)
-    const textL = inImpact ? smooth(0.03, 0.08, ri) * (1 - smooth(0.48, 0.53, ri)) : smooth(0.27, 0.32, rn) * (1 - smooth(0.79, 0.83, rn));
+    const textL = inFac ? smooth(0.63, 0.66, rf) * (1 - smooth(0.74, 0.77, rf)) : inImpact ? smooth(0.03, 0.08, ri) * (1 - smooth(0.48, 0.53, ri)) : smooth(0.27, 0.32, rn) * (1 - smooth(0.79, 0.83, rn));
     const wide = st.size.width >= 1024;
     (strandMat.uniforms.uMask.value as THREE.Vector3).set(st.size.width * st.viewport.dpr, lerp(0.09, 0.44, textL), wide && !F ? 0.9 : 0);
     // under centred copy: light in the opening (the south trunk leads the eye there), firmer later
-    const textC = F ? 0 : inImpact ? 0.85 * smooth(0.53, 0.58, ri) * (1 - smooth(0.94, 0.99, ri)) : 0.7 * smooth(0.02, 0.06, rn) * (1 - smooth(0.25, 0.29, rn)) + 0.65 * smooth(0.81, 0.85, rn);
-    (strandMat.uniforms.uMaskB.value as THREE.Vector3).set(st.size.height * st.viewport.dpr, 0.4, textC);
+    const textC = F ? 0 : inFac ? (wide ? 0 : 1.25 * smooth(0.89, 0.93, rf)) : inImpact ? 0.85 * smooth(0.53, 0.58, ri) * (1 - smooth(0.94, 0.99, ri)) : 0.7 * smooth(0.02, 0.06, rn) * (1 - smooth(0.25, 0.29, rn)) + 0.65 * smooth(0.81, 0.85, rn);
+    (strandMat.uniforms.uMaskB.value as THREE.Vector3).set(st.size.height * st.viewport.dpr, inFac ? 0.5 : 0.4, textC);
     // the four trunks firing is the moment the valley comes alive
     if (!F && !inImpact) {
       if (rn > 0.47 && rn < 0.52 && !fired.current && scrollState.v > 0) { fired.current = true; audio.transition(); }
@@ -1240,6 +1997,9 @@ export default function NetworkWorld() {
     // the boundary rises over the hub and every campus as the brain links them, and stays through Impact
     u.dome.value = full ? 1 : smooth(0.785, 0.9, rn);
 
+    // FX: the town's names come up one after another as the camera comes down over it, and clear before the last words
+    if (FX) for (let i = 0; i < 4; i++) u.labF.value[i] = inFac && !F ? smooth(0.745 + i * 0.01, 0.77 + i * 0.01, rf) * (1 - smooth(TALL0 ? 0.82 : 0.85, TALL0 ? 0.845 : 0.875, rf)) : 0;
+
     // markers: at the overview, until the camera pulls back
     hs.value = inImpact ? 1 - smooth(0.02, 0.06, ri) : smooth(0.86, 0.9, rn);
   });
@@ -1248,10 +2008,13 @@ export default function NetworkWorld() {
     <group ref={root} visible={false}>
       <Sky k={u.sky} />
       <mesh geometry={terrain.geo} material={terrain.mat} frustumCulled={false} />
+      {terrain.north && <mesh geometry={terrain.north} material={terrain.mat} frustumCulled={false} />}
       <mesh geometry={net.roads} material={roadMat} frustumCulled={false} renderOrder={2} />
       <mesh geometry={net.arcs} material={arcMat} frustumCulled={false} renderOrder={3} />
       <Facility parts={L.parts} mat={facMat} />
       <Hub level={u.hub} sink={u.sink} />
+      {FX && <Forge level={u.hub} time={u.time} />}
+      {FX && <City level={u.hub} time={u.time} mask={strandMat.uniforms.uMask} maskB={strandMat.uniforms.uMaskB} />}
       <Boundary k={u.dome} mask={strandMat.uniforms.uMask} maskB={strandMat.uniforms.uMaskB} />
       <mesh geometry={net.poolG} material={poolMat} frustumCulled={false} renderOrder={2} />
       <points geometry={net.lampG} material={lampMat} frustumCulled={false} renderOrder={6} />
@@ -1259,6 +2022,7 @@ export default function NetworkWorld() {
       <mesh geometry={net.strands} material={strandMat} frustumCulled={false} renderOrder={5} />
       <points geometry={net.spark} material={sparkMat} frustumCulled={false} renderOrder={6} />
       <Labels anchors={L.anchors} tex={atlas.tex} lab={u.lab} />
+      {atlasF && <Labels anchors={anchorsF} tex={atlasF.tex} lab={u.labF} gain={0.95} />}
       <HotspotAnchors anchors={anchors} opacity={hs} world="network" />
     </group>
   );

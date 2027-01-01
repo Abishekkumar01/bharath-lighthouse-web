@@ -232,7 +232,7 @@ function Veil() {
         prevChapter = director.chapter;
         useApp.getState().setChapter(director.chapter);
         audio.setLayer('build', director.chapter === 'foundation' ? 1 : 0);
-        audio.setLayer('network', director.chapter === 'network' || director.chapter === 'impact' ? 1 : 0);
+        audio.setLayer('network', director.chapter === 'network' || director.chapter === 'impact' || director.chapter === 'factory' ? 1 : 0);
       }
       // the hall gets louder as you walk into it
       const cv = director.chapter === 'compute' ? 0.35 + 0.65 * Math.min(1, director.r / 0.4) * (1 - Math.max(0, director.r - 0.9) * 6) : 0;
