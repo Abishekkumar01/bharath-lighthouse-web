@@ -22,18 +22,18 @@ export const mat = {
   led: (c: string | Color = '#cfe6ff') => new MeshBasicMaterial({ color: c, toneMapped: false }),
   glow: (c: string | Color = '#a9d6ff', o = 1) => new MeshBasicMaterial({ color: c, transparent: true, opacity: o, blending: AdditiveBlending, depthWrite: false, toneMapped: false }),
   line: (c: string | Color = '#a9d6ff', o = 0.4) => new LineBasicMaterial({ color: c, transparent: true, opacity: o }),
-  /** light theme: a painted, matte surface (an architectural model, not polished metal) */
-  matte: (c = '#4a5261', rough = 0.72, metal = 0.12) => new MeshStandardMaterial({ color: c, metalness: metal, roughness: rough }),
-  /** light theme: a lit part that is drawn, not added (additive light vanishes on a light ground) */
-  lit: (c: string | Color = '#1f5fff') => new MeshBasicMaterial({ color: c, toneMapped: false }),
+  /** light theme: satin paint in deep navy. Less metal than the dark theme's parts, so in a bright room the colour
+      itself shows (polished metal with nothing dark to reflect would only go grey) */
+  satin: (c = '#1b2538', rough = 0.46, metal = 0.38) => new MeshStandardMaterial({ color: c, metalness: metal, roughness: rough }),
 };
 
-/** colour of a lit part at a level 0..1. Dark theme: the light's own colour scaled by the level (as before).
-    Light theme: from an unlit blue-grey up to the deep BLH blue, so a pulse still reads on a pale ground. */
+/** colour of a lit part at a level 0..1: the light's own colour scaled by the level.
+    Light theme: the model stays dark, so its lights still sit on dark faces; they run a little stronger and a
+    little bluer, because a bright room takes the edge off a glow. */
 export function litColor(c: Color, lvl: number, light: boolean, r = 0.66, g = 0.84, b = 1.0) {
   if (!light) return c.setRGB(r * lvl, g * lvl, b * lvl);
-  const l = Math.min(1, Math.max(0, lvl));
-  return c.setRGB(0.47 + (0.09 - 0.47) * l, 0.53 + (0.31 - 0.53) * l, 0.63 + (1.0 - 0.63) * l);
+  const l = Math.min(1.4, Math.max(0, lvl * 1.35));
+  return c.setRGB(0.5 * l, 0.76 * l, 1.0 * l);
 }
 
 export const edges = (g: BufferGeometry, c: string | Color = '#a9d6ff', o = 0.35, angle = 30) => new LineSegments(new EdgesGeometry(g, angle), mat.line(c, o));
@@ -70,13 +70,15 @@ function shadowTexture() {
 
 /** studio rig: cool sky, warm-white key from the upper left, blue rim from behind, a low blue fill */
 export function Studio({ keyLight = 1.35, rim = 1.25, fill = 3.2, light = false }: { keyLight?: number; rim?: number; fill?: number; light?: boolean }) {
-  // light theme: an overcast studio. Bright, neutral and soft from above, a pale bounce from the ground, no coloured fill
+  // light theme: a daylight studio around a dark product. A broad warm-white key, a strong bounce off the pale floor
+  // (so the undersides are never black), and the same blue rim from behind, kept as the model's signature
   if (light) return (
     <>
-      <hemisphereLight args={['#f4f6fa', '#aab2bf', 0.5]} />
-      <directionalLight position={[-4, 6.5, 5]} intensity={keyLight * 0.8} color="#fffdf8" />
-      <directionalLight position={[5, 3.2, -4]} intensity={rim * 0.35} color="#dfe8fb" />
-      <directionalLight position={[3, 1.2, 5]} intensity={0.3} color="#f2f5fa" />
+      <hemisphereLight args={['#ffffff', '#cfc8ba', 0.7]} />
+      <directionalLight position={[-4, 6.5, 5]} intensity={keyLight * 1.1} color="#fff6ea" />
+      <directionalLight position={[5, 2.6, -5]} intensity={rim * 1.1} color="#8fb8ff" />
+      <directionalLight position={[3.5, 0.6, 5]} intensity={0.75} color="#f3efe8" />
+      <pointLight position={[2.4, 0.8, 3.2]} intensity={fill * 0.5} distance={9} color="#4f8fff" />
     </>
   );
   return (
@@ -93,12 +95,12 @@ export function Studio({ keyLight = 1.35, rim = 1.25, fill = 3.2, light = false 
 export function Plinth({ w, d, y = 0, h = 0.09, glow = 0.18, light = false }: { w: number; d: number; y?: number; h?: number; glow?: number; light?: boolean }) {
   const r = useMemo(() => {
     const g = rbox(w, h, d, 0.04);
-    // light theme: a honed stone slab with a soft, wide contact shadow and no pool of light
-    const body = new Mesh(g, light ? mat.matte('#7d8694', 0.88, 0.03) : mat.dark('#0a0e15'));
-    const top = new Mesh(new PlaneGeometry(w - 0.06, d - 0.06), light ? mat.matte('#8a93a1', 0.92, 0.02) : mat.graphite('#121925'));
+    // light theme: the same dark slab in navy satin, standing in a wide, soft shadow on the pale floor; no pool of light
+    const body = new Mesh(g, light ? mat.satin('#0f1624', 0.55, 0.3) : mat.dark('#0a0e15'));
+    const top = new Mesh(new PlaneGeometry(w - 0.06, d - 0.06), light ? mat.satin('#141c2e', 0.5, 0.4) : mat.graphite('#121925'));
     top.rotation.x = -Math.PI / 2; top.position.y = h / 2 + 0.001;
-    const rim = edges(rbox(w + 0.004, h + 0.004, d + 0.004, 0.04, 1), light ? '#25324a' : '#a9d6ff', light ? 0.16 : 0.22, 40);
-    const sh = new Mesh(new PlaneGeometry(w * (light ? 2.1 : 1.7), d * (light ? 2.1 : 1.7)), new MeshBasicMaterial({ map: shadowTexture(), transparent: true, depthWrite: false, opacity: light ? 0.5 : 1, color: light ? '#1b2436' : '#ffffff' }));
+    const rim = edges(rbox(w + 0.004, h + 0.004, d + 0.004, 0.04, 1), light ? '#7fb0ff' : '#a9d6ff', light ? 0.34 : 0.22, 40);
+    const sh = new Mesh(new PlaneGeometry(w * (light ? 2.5 : 1.7), d * (light ? 2.5 : 1.7)), new MeshBasicMaterial({ map: shadowTexture(), transparent: true, depthWrite: false, opacity: light ? 0.62 : 1, color: light ? '#1a1c24' : '#ffffff' }));
     sh.rotation.x = -Math.PI / 2; sh.position.y = -h / 2 - 0.004;
     const pool = new Mesh(new PlaneGeometry(w * 2.3, d * 2.3), poolMat(undefined, glow));
     pool.rotation.x = -Math.PI / 2; pool.position.y = -h / 2 - 0.006; pool.visible = !light;
