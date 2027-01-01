@@ -171,6 +171,10 @@ html:not([data-intro-glow]):not([data-fog]) .tri-rad i { --tk: 0; transition-dur
    against the dusk sky (the doubled class outranks the per-layout backings above and in globals.css) */
 .beat.fx-beat.fx-beat::before { content: ''; position: absolute; inset: -96px -84px; z-index: -1; pointer-events: none; transform: none;
   background: radial-gradient(closest-side, rgba(3,5,10,.86), rgba(3,5,10,.66) 46%, rgba(3,5,10,.3) 74%, rgba(3,5,10,0)); }
+/* "AI Factory" in the title: the stream's own light, pale at the top and deepening to the brand blue */
+.fx-hl { background: linear-gradient(180deg, #DCEBFF 8%, #8DB9FF 52%, #4F8BFF 96%); -webkit-background-clip: text; background-clip: text;
+  color: transparent; -webkit-text-fill-color: transparent; filter: drop-shadow(0 0 18px rgba(79,139,255,.45)); }
+@media (forced-colors: active) { .fx-hl { background: none; color: inherit; -webkit-text-fill-color: currentColor; filter: none; } }
 @media (max-width: 1023px) and (orientation: portrait) {
   /* upright phones and tablets: the factory's title stands in the sky above it */
   .beat.side.fx-beat { top: max(84px, 13vh); }

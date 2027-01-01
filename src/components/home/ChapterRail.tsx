@@ -19,8 +19,8 @@ export const RAIL = [
 /** The chapter list in use: with the ?factory preview it gains the AI factory before the close. */
 const RAIL_FX = [...RAIL.slice(0, 7), { id: 'factory', label: 'AI factory' }, ...RAIL.slice(7)];
 export function useRail() {
-  const [rail, setRail] = useState(RAIL);
-  useEffect(() => { if (FACTORY) setRail(RAIL_FX); }, []);
+  const [rail, setRail] = useState(RAIL_FX);
+  useEffect(() => { if (!FACTORY) setRail(RAIL); }, []);
   return rail;
 }
 

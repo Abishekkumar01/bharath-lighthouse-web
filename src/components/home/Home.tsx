@@ -105,8 +105,8 @@ const sideR = 'side left-7 right-7 top-[22vh] lg:left-auto lg:right-14 lg:w-[420
 export default function Home() {
   useSections();
   // preview (?factory): one more chapter between Impact and the close. Set after mount, so the server's page is unchanged
-  const [fx, setFx] = useState(false);
-  useEffect(() => { if (FACTORY) setFx(true); }, []);
+  const [fx, setFx] = useState(true);
+  useEffect(() => { if (!FACTORY) setFx(false); }, []);
   useFooterHandoff();
   const entered = useApp((s) => s.entered);
   useEffect(() => { document.documentElement.dataset.home = '1'; return () => { delete document.documentElement.dataset.home; }; }, []);
@@ -393,7 +393,7 @@ export default function Home() {
             </Beat>
             <Beat chapter="factory" from={0.635} to={0.755} fade={0.03} className={`${sideL} fx-beat`}>
               <Ln i={0}><Cap n="08">AI Factory</Cap></Ln>
-              <Ln i={1} as="h2" className="title-c mt-4">The Bharath Lighthouse<br />AI Factory</Ln>
+              <Ln i={1} as="h2" className="title-c mt-4">The Bharath Lighthouse<br /><span className="fx-hl">AI Factory</span></Ln>
               <Ln i={2} className="body-c mt-3">Where every department&apos;s model is trained, fine-tuned and served, inside a government-controlled boundary in India.</Ln>
             </Beat>
             <Beat chapter="factory" from={0.9} to={0.995} fade={0.03} className="fx-beat fx-last left-1/2 bottom-[7vh] w-[min(860px,88vw)] -translate-x-1/2 text-center lg:left-[56px] lg:bottom-[13vh] lg:w-[480px] lg:translate-x-0 lg:text-left xl:left-[220px]">

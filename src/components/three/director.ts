@@ -18,8 +18,8 @@ export const ease = (t: number) => 1 - Math.pow(1 - clamp(t), 3);
    07 impact      the whole network, with outcomes and clients
    08 close       the mark assembles; begin
    ------------------------------------------------------------------ */
-/** Preview of the AI-factory chapter (between Impact and the close): only with ?factory in the address. */
-export const FACTORY = typeof window !== 'undefined' && new URLSearchParams(location.search).has('factory');
+/** The AI-factory chapter (between Impact and the close). On for everyone; ?nofactory in the address plays the film without it. */
+export const FACTORY = typeof window === 'undefined' || !new URLSearchParams(location.search).has('nofactory');
 export type ChapterId = 'hero' | 'bharat' | 'foundation' | 'governance' | 'compute' | 'network' | 'impact' | 'factory' | 'close';
 export const CHAPTERS: readonly ChapterId[] = FACTORY
   ? ['hero', 'bharat', 'foundation', 'governance', 'compute', 'network', 'impact', 'factory', 'close']
