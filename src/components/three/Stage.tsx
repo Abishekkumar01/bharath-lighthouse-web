@@ -141,7 +141,6 @@ function Studio() {
   );
 }
 
-const wait = (n = 1) => new Promise<void>((res) => { let k = 0; const f = () => (++k >= n ? res() : requestAnimationFrame(f)); requestAnimationFrame(f); });
 
 /**
  * Behind the loader: compile every shader program for every world (in parallel where the
@@ -151,8 +150,10 @@ const wait = (n = 1) => new Promise<void>((res) => { let k = 0; const f = () => 
 // renderers that have already compiled and rendered every world (Next keeps the home page alive between visits)
 const WARMED = new WeakSet<THREE.WebGLRenderer>();
 function Warmup({ onShow }: { onShow: (on: boolean) => void }) {
-  const { gl, scene, camera } = useThree();
+  const { gl, scene, camera, invalidate } = useThree();
   const setLoaded = useApp((s) => s.setLoaded);
+  // behind the loader the film draws only on request: n frames, each asked for
+  const wait = useCallback((n = 1) => new Promise<void>((res) => { let k = 0; const f = () => { invalidate(); if (++k >= n) res(); else requestAnimationFrame(f); }; requestAnimationFrame(f); }), [invalidate]);
   useEffect(() => {
     let dead = false;
     // dev-only handle for the performance probes (program counts, draw calls)
@@ -196,7 +197,7 @@ function Warmup({ onShow }: { onShow: (on: boolean) => void }) {
       onShow(true);
     })();
     return () => { dead = true; director.force = null; onShow(false); };
-  }, [gl, scene, camera, setLoaded, onShow]);
+  }, [gl, scene, camera, setLoaded, onShow, wait]);
   return null;
 }
 
@@ -279,6 +280,18 @@ export default function Stage() {
   const tier = useMemo(gpuTier, []);
   // start sharp on capable GPUs, lighter on integrated ones; step down only if frames drop, recover when they return
   const [dpr, setDpr] = useState(() => tier.start);
+  // While the loader covers the screen the film does not run: it draws only the frames its warm-up asks for.
+  // Drawing every frame behind an opaque loader took the processor away from the loader itself (and from building
+  // the worlds), which is what made the loading screen stutter and run long on phones.
+  const [live, setLive] = useState(() => useApp.getState().entered);
+  useEffect(() => {
+    if (live) return;
+    const on = () => setLive(true);
+    window.addEventListener('blh-film-live', on);
+    const un = useApp.subscribe((st) => { if (st.entered) on(); });
+    if (useApp.getState().entered) on();
+    return () => { window.removeEventListener('blh-film-live', on); un(); };
+  }, [live]);
   const [built, setBuilt] = useState(1);
   useEffect(() => {
     if (built >= STAGE_PARTS.length) return;
@@ -302,12 +315,19 @@ export default function Stage() {
     <div ref={stageEl} className="stage" aria-hidden="true" style={{ opacity: 0 }}>
       <Canvas
         dpr={dpr}
+        frameloop={live ? 'always' : 'demand'}
         gl={{ antialias: false, powerPreference: 'high-performance', stencil: false, alpha: false, depth: true }}
         camera={{ fov: 34, near: 0.1, far: 900, position: [0, 0.2, 13] }}
         flat
-        onCreated={({ gl }) => { gl.setClearColor('#040507'); }}
+        onCreated={({ gl }) => {
+          gl.setClearColor('#040507');
+          // three checks every program for errors the moment it is linked, which waits for the link and so undoes the
+          // parallel compile (a quarter of all loading work, measured). The shaders are fixed and tested; ?shaderlog turns it back on
+          gl.debug.checkShaderErrors = DBG.has('shaderlog');
+        }}
       >
-        {!DBG.has('fixdpr') && (
+        {/* the resolution governor starts with the film: measuring while the page loads only made it resize the canvas over and over */}
+        {!DBG.has('fixdpr') && live && (
           <PerformanceMonitor
             bounds={(r) => (r > 90 ? [55, 85] : [46, 57])}
             flipflops={6}

@@ -20,7 +20,8 @@ const TOP = 17.2; // finial height above podium top
 
 /* ---------- textures ---------- */
 function graniteTexture() {
-  const S = 512; const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d')!;
+  // read back below: a software canvas, so the read does not stall on the graphics card (over a second on phones)
+  const S = 512; const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d', { willReadFrequently: true })!;
   g.fillStyle = '#bdbab3'; g.fillRect(0, 0, S, S);
   const R = rng(4); const pal = ['#d9d6cf', '#9c9991', '#cbc5ba', '#8e8b85', '#e2ded6'];
   for (let i = 0; i < 2600; i++) { g.globalAlpha = 0.05 + R() * 0.1; g.fillStyle = pal[Math.floor(R() * pal.length)]; g.beginPath(); g.arc(R() * S, R() * S, 1 + R() * 7, 0, 7); g.fill(); }

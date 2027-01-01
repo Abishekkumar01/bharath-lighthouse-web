@@ -228,6 +228,7 @@ export function SceneCanvas({ children, mode = 'enter', className = '', camera, 
           // compile every shader in the background (parallel compile where the browser has it) before the first frame,
           // so a scene arriving mid-scroll never stalls the page
           onCreated={(st) => {
+            st.gl.debug.checkShaderErrors = false; // see three/Stage.tsx: the check blocks on every program link
             envRef.current = makeEnv(st.gl, st.scene, envIntensity);
             invalidateRef.current = st.invalidate;
             requestAnimationFrame(() => { st.gl.compileAsync(st.scene, st.camera).catch(() => undefined).finally(() => setReady(true)); });

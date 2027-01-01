@@ -170,6 +170,8 @@ export class LoaderShow {
     if (this.leaving || this.dead) return;
     this.leaving = true;
     this.tE = this.vt;
+    // the film behind starts running now (until here it only draws the frames its warm-up asks for)
+    window.dispatchEvent(new Event('blh-film-live'));
     if (!this.snapped) this.snapshot();
     const cloth = this.snapped ? this.cloth : null;
     if (cloth) {
