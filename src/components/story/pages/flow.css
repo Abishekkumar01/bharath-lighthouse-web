@@ -172,3 +172,15 @@
 @media (prefers-reduced-motion: reduce) {
   .flx-orbit, .flx-gate[data-state="review"] .flx-gi-scan { animation: none; }
 }
+
+/* phones: the chain's small print at a readable size */
+@media (max-width: 767px) {
+  .flx-m-card .flx-ct { font-size: 14px; }
+  .flx-m-card .flx-cb, .flx-m .flx-cb { font-size: 13px; line-height: 1.45; }
+  .flx-m .flx-step-l { font-size: 11.5px; letter-spacing: .1em; }
+  .flx-m-core .flx-core-e { font-size: 10.5px; letter-spacing: .1em; }
+  .flx-m-core .flx-core-t { font-size: 13px; }
+  .flx-m .flx-chips li { font-size: 12px; padding: 4px 10px; }
+  .flx-m .flx-gate-t { font-size: 14px; }
+  .flx-m-node { font-size: 10.5px; }
+}

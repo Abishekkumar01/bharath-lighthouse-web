@@ -9,6 +9,7 @@ import SolutionHero3D from '@/components/scene3d/solutions';
 import { ActBand, Faq } from '@/components/story/pages/Buy';
 import SceneFeature from '@/components/scene3d/SceneFeature';
 import CaseFeature from '@/components/cases/CaseFeature';
+import { PhFold, PhRail } from '@/components/story/pages/Phone';
 
 const LIGHT_OK = new Set<Block['kind']>(['cards', 'note']);
 
@@ -26,10 +27,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 function BlockView({ b }: { b: Block }) {
   switch (b.kind) {
-    case 'cards': return <Cards cols={b.cols} items={b.items} />;
+    // phones: a long run of short cards folds into rows; a few cards, linked cards and tagged cards ride a sideways rail
+    case 'cards': return b.items.length >= 5 && !b.items.some((c) => c.href || c.tag || (c.n && c.n.length > 3))
+      ? <PhFold><Cards cols={b.cols} items={b.items} /></PhFold>
+      : <PhRail><Cards cols={b.cols} items={b.items} /></PhRail>;
     case 'steps': return <div className="sol-steps"><Steps items={b.items} /></div>;
     case 'feature': return b.visual ? <CaseFeature slug={b.visual} eyebrow={b.eyebrow} title={b.title} flip={b.flip}>{b.paras.map((t) => <p key={t}>{t}</p>)}</CaseFeature> : b.scene ? <SceneFeature scene={b.scene} eyebrow={b.eyebrow} title={b.title} paras={b.paras} flip={b.flip} /> : <Feature image={b.image} alt={b.alt} eyebrow={b.eyebrow} title={b.title} flip={b.flip}>{b.paras.map((t) => <p key={t}>{t}</p>)}</Feature>;
-    case 'stats': return <div><Stats items={b.items} />{b.note && <Note>{b.note}</Note>}</div>;
+    case 'stats': return <div className="ph-stats"><Stats items={b.items} />{b.note && <Note>{b.note}</Note>}</div>;
     case 'layers': return <Layers items={b.items} />;
     case 'quote': return <Quote by={b.by}>{b.text}</Quote>;
     case 'logos': return <LogoStrip label={b.label} logos={CLIENTS.filter((c) => b.names.includes(c.name))} />;

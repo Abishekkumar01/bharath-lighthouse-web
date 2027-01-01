@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
 import { getLenis } from '@/components/providers/SmoothScroll';
+import { PhRail } from '@/components/story/pages/Phone';
 import { BOILERPLATES, CATEGORIES, KIT_PARTS, USES, rentHref, tierOf, type Boilerplate, type Category } from './data';
 
 /* ==================================================================
@@ -111,6 +112,8 @@ export default function Catalogue() {
   };
   const pick = (id: string) => {
     setSel(id);
+    // phones: the detail sits right under the rail, so the page only moves when the detail is not yet in view
+    if (innerWidth < 768 && panel.current && panel.current.getBoundingClientRect().top < innerHeight * 0.62) return;
     if (innerWidth < 1024 && panel.current) {
       const l = getLenis();
       if (l) l.scrollTo(panel.current, { offset: -72 }); else panel.current.scrollIntoView({ behavior: 'smooth' });
@@ -139,7 +142,7 @@ export default function Catalogue() {
       </div>
 
       <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-10">
-        <div className="cl-grid" key={cat} onPointerMove={glow}>
+        <PhRail><div className="cl-grid" key={cat} onPointerMove={glow}>
           {list.map((b, i) => {
             const t = tierOf(b.tier);
             const on = b.id === sel;
@@ -158,7 +161,7 @@ export default function Catalogue() {
               </button>
             );
           })}
-        </div>
+        </div></PhRail>
         <div ref={panel} className="cl-detail-wrap">
           <Detail b={chosen} />
         </div>

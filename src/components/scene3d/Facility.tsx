@@ -66,6 +66,7 @@ function Hall({ titles, ext }: { titles: string[]; ext?: { current: number } | n
   const clk = useRef<number[]>(Array(6).fill(0));
   const v = useMemo(() => new Vector3(), []);
   const v2 = useMemo(() => new Vector3(), []);
+  const lo = useRef<number[]>(Array(19).fill(0)); // phone-width label opacities, eased (6 layers, 2 extras, 11 parts)
 
   const r = useMemo(() => {
     const root = new Group();
@@ -494,6 +495,7 @@ function Hall({ titles, ext }: { titles: string[]; ext?: { current: number } | n
 
     // camera: the whole hall at the start and at the end, otherwise following the request down the aisle
     const narrow = size.width / Math.max(1, size.height) < 1.3;
+    const tight = size.width < 520;
     const over = p < 0.075 || finale ? 1 : 0;
     const fx = clamp(px + 0.3, PATH_X0 + 0.9, PATH_X1 - 0.35);
     // while a layer is read the camera rests on that layer's own centre (its modules sit behind the aisle)
@@ -516,25 +518,32 @@ function Hall({ titles, ext }: { titles: string[]; ext?: { current: number } | n
       const d = Math.abs(LX[i] - look.x);
       const near = clamp(1.5 - d / (narrow ? 1.6 : 2.4));
       // riding above the phone spine the overview is too small for six names: the list beneath already names every layer
-      const o2 = over ? (ext ? 0 : 0.8 * b) : (i === cur ? 1 : on(i) ? 0.55 : 0.34) * near;
+      let o2 = over ? (ext ? 0 : 0.8 * b) : (i === cur ? 1 : on(i) ? 0.55 : 0.34) * near;
+      // a phone-width stage has room for one name: the layer being read. Its neighbours fade out instead of lying across it.
+      if (tight) { lo.current[i] += ((over || i !== cur ? 0 : near) - lo.current[i]) * e; o2 = lo.current[i]; }
       place(i, v, o2, 'c', i === cur && !over);
     }
     v.set(r.X[1] + 1.0, 0.3 - 0.25, -1.2); place(6, v, over ? 0 : 0.85 * clamp(1.5 - Math.abs(r.X[1] - look.x) / 2.4) * br, 'c', br > 0.5 && cur === 1);
     v.set(STPI.x, 0.62 - 0.25, STPI.z); place(7, v, (over ? 0.75 : 0.7 * clamp(1.5 - Math.abs(STPI.x - look.x) / 2.4)) * b, 'c', cur === 0 && !over);
 
     // the parts of the layer being read, each named where it stands; the one playing is lit
+    const subT = (i: number, p: Vector3, o: number, a: 'l' | 'r' | 'c', isOn: boolean) => {
+      // phone width: only the part that is playing is named
+      if (tight) { const L = lo.current; L[8 + i] += ((isOn ? Math.min(1, o / 0.85) : 0) - L[8 + i]) * e; o = L[8 + i]; }
+      sub(i, p, o, a, isOn);
+    };
     const y0 = -0.25, a4 = over ? 0 : A[3], a5 = over ? 0 : A[4];
-    v.set(r.REG.x, 0.72 + y0, r.REG.z); sub(0, v, a4 * 0.85, 'c', s4 === 0);
-    v.set(r.IDX.x, 0.6 + y0, r.IDX.z); sub(1, v, a4 * 0.85, 'c', s4 === 1);
-    v.set(r.SRV.x + 0.26, 0.2 + y0, r.SRV.z + 0.1); sub(2, v, a4 * 0.85, 'l', s4 === 2);
-    v.set(r.MON.x, 0.94 + y0, r.MON.z); sub(3, v, a4 * 0.85, 'c', s4 === 3);
-    v.set(r.GX, 0.93 + y0, AISLE_Z); sub(4, v, a5 * 0.85, 'c', s5 === 0 || s5 === 1);
-    v.set(r.LOG.x, 0.98 + y0, r.LOG.z); sub(5, v, a5 * 0.85, 'c', writing > 0.3);
-    v.set(r.REC.x, 0.74 + y0, r.REC.z); sub(6, v, a5 * 0.85, 'c', s5 === 2);
-    v.set(r.OFF.x + 0.24, 0.3 + y0, r.OFF.z); sub(7, v, a5 * 0.85, 'l', s5 === 3);
-    v.set(r.GX + 0.85, WALL_H + 0.42 + y0, -HD / 2); sub(8, v, a5 * (0.5 + 0.5 * hold), 'c', s5 === 4);
-    v.set(r.TR.x, 0.96 + y0, r.TR.z); sub(9, v, (over ? 0 : A[2]) * 0.85 * fill, 'c', fill > 0.9);
-    v.set(r.VP.x - 0.1, 0.16 + y0, r.VP.z + 0.62); sub(10, v, (over ? 0 : A[5]) * 0.85 * g6, 'c', g6 > 0.9);
+    v.set(r.REG.x, 0.72 + y0, r.REG.z); subT(0, v, a4 * 0.85, 'c', s4 === 0);
+    v.set(r.IDX.x, 0.6 + y0, r.IDX.z); subT(1, v, a4 * 0.85, 'c', s4 === 1);
+    v.set(r.SRV.x + 0.26, 0.2 + y0, r.SRV.z + 0.1); subT(2, v, a4 * 0.85, 'l', s4 === 2);
+    v.set(r.MON.x, 0.94 + y0, r.MON.z); subT(3, v, a4 * 0.85, 'c', s4 === 3);
+    v.set(r.GX, 0.93 + y0, AISLE_Z); subT(4, v, a5 * 0.85, 'c', s5 === 0 || s5 === 1);
+    v.set(r.LOG.x, 0.98 + y0, r.LOG.z); subT(5, v, a5 * 0.85, 'c', writing > 0.3);
+    v.set(r.REC.x, 0.74 + y0, r.REC.z); subT(6, v, a5 * 0.85, 'c', s5 === 2);
+    v.set(r.OFF.x + 0.24, 0.3 + y0, r.OFF.z); subT(7, v, a5 * 0.85, 'l', s5 === 3);
+    v.set(r.GX + 0.85, WALL_H + 0.42 + y0, -HD / 2); subT(8, v, a5 * (0.5 + 0.5 * hold), 'c', s5 === 4);
+    v.set(r.TR.x, 0.96 + y0, r.TR.z); subT(9, v, (over ? 0 : A[2]) * 0.85 * fill, 'c', fill > 0.9);
+    v.set(r.VP.x - 0.1, 0.16 + y0, r.VP.z + 0.62); subT(10, v, (over ? 0 : A[5]) * 0.85 * g6, 'c', g6 > 0.9);
   });
 
   return <group position={[0, -0.25, 0]}><primitive object={r.root} /></group>;

@@ -40,6 +40,7 @@ function FabricModel({ tier }: { tier: Tier }) {
   const dist = useRef(1);
   const lv = useRef<number[][]>(NODE_AT.map(() => Array(8).fill(0)));
   const busy = useRef(0), net = useRef(0);
+  const lo = useRef([0.92, 0.92, 0.85]); // label opacities, eased
   const v = useMemo(() => new Vector3(), []);
   const goal = useMemo(() => new Vector3(), []);
 
@@ -100,9 +101,13 @@ function FabricModel({ tier }: { tier: Tier }) {
     camera.lookAt(look);
 
     // part names; the rented part's name is lit
-    v.set(CPU_AT[0], 0.62 + GY, CPU_Z); place(0, v, 0.92, 'c', tr === 'cpu');
-    v.set(-NX, 0.02 + GY, NZ1 + 0.62); place(1, v, 0.92, 'c', tr === 'gpu' || tr === 'node');
-    v.set(SWITCH.x, 0.74 + GY, SWITCH.z); place(2, v, 0.85, 'c', tr === 'cluster');
+    // on a phone-width stage only the rented part is named, so no quiet name lies across the model
+    const tight = size.width < 520, L = lo.current;
+    const onL = [tr === 'cpu', tr === 'gpu' || tr === 'node', tr === 'cluster'];
+    for (let i = 0; i < 3; i++) L[i] += ((tight ? (onL[i] ? 1 : 0) : i === 2 ? 0.85 : 0.92) - L[i]) * (tight ? k : 1);
+    v.set(CPU_AT[0], 0.62 + GY, CPU_Z); place(0, v, L[0], 'c', onL[0]);
+    v.set(-NX, 0.02 + GY, NZ1 + 0.62); place(1, v, L[1], 'c', onL[1]);
+    v.set(SWITCH.x, 0.74 + GY, SWITCH.z); place(2, v, L[2], 'c', onL[2]);
   });
 
   return (

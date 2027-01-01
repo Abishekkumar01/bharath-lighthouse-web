@@ -7,6 +7,7 @@ import Estimator from '@/components/cloud/Estimator';
 import Faq from '@/components/cloud/Faq';
 import HowStory from '@/components/cloud/HowStory';
 import { Live } from '@/components/page/Motion';
+import { PhRail } from '@/components/story/pages/Phone';
 
 export const metadata: Metadata = {
   title: 'AI Cloud',
@@ -29,7 +30,7 @@ export default function Page() {
         { id: 'faq', label: 'FAQ' },
       ]} />
 
-      <Section tight tone="lift" className="cl-stats">
+      <Section tight tone="lift" className="cl-stats ph-tiles">
         <Stats items={[
           { v: '10', l: 'Model-training boilerplates, from language models to voice' },
           { v: 'Hourly', l: 'Pay as you go: compute is billed only while it runs' },
@@ -40,12 +41,12 @@ export default function Page() {
 
       <Section id="problem" n="01" tone="lift" eyebrow="Why AI Cloud" title="You have the data. Training is the hard part."
         intro="AI projects rarely stall for lack of ideas. They stall on hardware, on setup and on rules about where data may go. AI Cloud handles all three.">
-        <Cards cols={4} items={[
+        <PhRail><Cards cols={4} items={[
           { title: 'Scarce GPUs', tag: 'Capacity', body: 'Training hardware is hard to find and slow to buy. Projects wait months before the first experiment runs.' },
           { title: 'Weeks of setup', tag: 'Time', body: 'Drivers, frameworks, data pipelines and test scripts get rebuilt from scratch for every new model.' },
           { title: 'Data that must stay', tag: 'Sovereignty', body: 'Citizen and department records cannot go to AI services abroad, which rules out most ready-made tools.' },
           { title: 'Bills you cannot plan', tag: 'Cost', body: 'Bought hardware sits idle between runs, and open-ended cloud bills make finance teams nervous.' },
-        ]} />
+        ]} /></PhRail>
       </Section>
 
       <Section id="boilerplates" n="02" eyebrow="Boilerplates" title="Start from a working recipe, not a blank screen"

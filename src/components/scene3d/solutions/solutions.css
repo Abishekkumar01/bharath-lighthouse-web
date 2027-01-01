@@ -48,3 +48,8 @@
   .sol-3d { height: calc(min(84vw, 420px) + 40px); }
   .sol-3d .s3-fill { inset: 0 0 48px; }
 }
+/* phones: the caption sits under the model, so it needs no live blur behind it; labels at a readable size */
+@media (max-width: 767px) {
+  .sol-cap { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(9, 13, 20, .92); font-size: 13px; }
+  .s3-label.s3-l-sol { font-size: 12px; }
+}

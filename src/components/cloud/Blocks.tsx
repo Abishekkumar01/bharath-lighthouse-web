@@ -4,6 +4,7 @@ import { Live, Reveal, SignalLine } from '@/components/page/Motion';
 import { splitWords } from '@/components/page/split';
 import { TrainServe3D } from '@/components/scene3d';
 import { rentHref } from './data';
+import { PhFold, PhRail } from '@/components/story/pages/Phone';
 
 /* Server-rendered blocks of the AI Cloud page: hero, plans ladder, trust columns, closing band. */
 
@@ -74,7 +75,7 @@ export function Ladder() {
   return (
     <Live reveal progress={[0.9, 0.45]} className="cl-ladder">
       <span className="cl-ladder-wire" aria-hidden><i /><b /></span>
-      <div className="cl-plans grid gap-px border border-[var(--line)] bg-[var(--line)] lg:grid-cols-3">
+      <PhRail><div className="cl-plans grid gap-px border border-[var(--line)] bg-[var(--line)] lg:grid-cols-3">
         {PLANS.map((p, i) => (
           <div key={p.k} className="cl-plan" style={v({ '--i': i })}>
             <span className="cl-plan-node" aria-hidden />
@@ -88,7 +89,7 @@ export function Ladder() {
             </div>
           </div>
         ))}
-      </div>
+      </div></PhRail>
     </Live>
   );
 }
@@ -132,7 +133,7 @@ function TrustIcon({ kind }: { kind: 'shield' | 'pin' | 'gauge' }) {
 
 export function Trust() {
   return (
-    <Live reveal fx className="tr-grid grid gap-4 lg:grid-cols-3 lg:gap-5">
+    <PhFold item=".tr-card"><Live reveal fx className="tr-grid grid gap-4 lg:grid-cols-3 lg:gap-5">
       {TRUST.map((c, ci) => (
         <article key={c.k} className={`card kit-card tr-card ${ci === 0 ? 'is-lead' : ''}`} style={v({ '--i': ci })}>
           <div className="relative z-[1] flex h-full flex-col p-6 lg:p-7">
@@ -152,7 +153,7 @@ export function Trust() {
           </div>
         </article>
       ))}
-    </Live>
+    </Live></PhFold>
   );
 }
 

@@ -3,6 +3,7 @@ import { Btn, Cards, CtaBand, PageHero, Related, Section, SubNav } from '@/compo
 import CoeCycle from '@/components/coe/CoeCycle';
 import CoePath from '@/components/coe/CoePath';
 import CoeFunnel from '@/components/coe/CoeFunnel';
+import { PhFold, PhRail } from '@/components/story/pages/Phone';
 import '@/styles/coe.css';
 
 export const metadata: Metadata = {
@@ -53,23 +54,23 @@ export default function Page() {
 
       <Section id="partnership" n="01" tone="light" className="coe-sec" eyebrow="The partnership" title="Industry and academia, one Centre"
         intro="Vivekananda Institute of Technology and Bharath Lighthouse signed a Memorandum of Understanding on 2 November 2026 to build a Centre of Excellence for applied AI and Neural AI Governance.">
-        <Cards cols={3} items={[
+        <PhRail><Cards cols={3} items={[
           { n: 'VKIT', title: 'Talent & research', body: 'Students, faculty research and the academic home for the Centre.' },
           { n: 'Bharath Lighthouse', title: 'Government & industry experience', body: 'Real problem statements, industry mentors and the engineering practice behind sovereign AI.' },
           { n: 'Kompact AI', title: 'CPU-first infrastructure', body: 'Ziroh Labs’ Kompact AI brings CPU-first AI infrastructure for building, serving and monitoring models.' },
-        ]} />
+        ]} /></PhRail>
       </Section>
 
       <Section id="labs" n="02" className="coe-sec coe-labs" eyebrow="Six labs" title="A lab for every stage"
         intro="Six labs, each one stage on the way from learning a technology to deploying it in government or industry.">
-        <Cards cols={3} items={[
+        <PhFold><Cards cols={3} items={[
           { title: 'AI Learning Lab', body: 'Hands-on learning with current models, tools and methods.' },
           { title: 'Applied Research Lab', body: 'Faculty, students and Bharath Lighthouse engineers working on research together.' },
           { title: 'Government & Industry Problem Lab', body: 'Real problem statements from government departments and industry.' },
           { title: 'Prototype Lab', body: 'Turning ideas into working prototypes that can be tested and judged.' },
           { title: 'AI Infrastructure Lab', body: 'Deployment, serving and monitoring of AI systems.' },
           { title: 'Innovation & Showcase Hub', body: 'Where finished work is demonstrated to government, industry and peers.' },
-        ]} />
+        ]} /></PhFold>
         <div className="mt-10 grid items-center gap-8 lg:mt-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-14">
           <div>
             <p className="hud hud-ink">The cycle</p>
@@ -87,10 +88,10 @@ export default function Page() {
       </Section>
 
       <Section id="gains" n="04" tight className="coe-sec coe-gains" eyebrow="Students & faculty" title="What each side gains">
-        <Cards cols={2} items={[
+        <PhRail><Cards cols={2} items={[
           { n: 'Students', title: 'A portfolio, not only certificates', body: 'Students work on government and enterprise-style problems, intern in professional AI development, learn from AI architects and domain experts, and leave with a portfolio of projects they can demonstrate.' },
           { n: 'Faculty', title: 'Applied research with real stakes', body: 'Faculty get applied research on real AI problem statements, joint project guidance with our engineers, and structured publication opportunities in AI, data and sovereign systems. Curriculum follows technologies in live use, and showcases, hackathons and conferences give the work visibility.' },
-        ]} />
+        ]} /></PhRail>
       </Section>
 
       <Section id="first-batch" n="05" tight className="coe-batch" eyebrow="The first batch" title="November 2026 selection drive"

@@ -567,3 +567,96 @@
 @media (min-width: 640px) and (max-width: 1023px) {
   .cl-flow-labels span, .cl-config th, .cf-spec dt, .ce-axis, .ce-bill th { font-size: 11px; }
 }
+
+/* ==================================================================
+   Phones (767px and below): the long series become handy devices.
+   Figures are four small tiles, the reasons, the boilerplates and the
+   plans are sideways rails (components/story/pages/Phone), the three
+   promises fold open, and the pinned story takes less scroll per step.
+   Nothing here applies from 768px up.
+   ================================================================== */
+@media (max-width: 767px) {
+  /* figures: "GPU + CPU" and "Hourly" fit a tile at this size */
+  .cl-stats.ph-tiles .kit-stat .kst-v { font-size: 22px; white-space: nowrap; }
+  .kit-sec.cl-stats.tone-lift { padding-top: 26px !important; }
+
+  /* boilerplates: a rail of equal cards; the chosen one is lit, its detail sits straight beneath */
+  .ph-rail > .cl-grid { padding-top: 6px; }
+  .ph-rail > .cl-grid > .cl-card { flex-basis: min(76vw, 320px); padding: 16px 16px 14px; gap: 8px; border-radius: 18px; }
+  @supports not (animation-timeline: view()) { .ph-rail > .cl-grid > .cl-card { animation: none; } }
+  .ph-rail > .cl-grid > .cl-card .cl-card-title { font-size: 16.5px; }
+  .ph-rail > .cl-grid > .cl-card .cl-card-body { font-size: 13.5px; line-height: 1.5; }
+  .cl-cat > .grid { margin-top: 18px; gap: 18px; }
+  .cl-tab { height: 44px; }
+  .cl-detail { padding: 22px 16px 22px; }
+  .cl-detail .cl-flow { margin-top: 16px; }
+  .cl-detail .cl-parts li { padding: 7px 12px 7px 9px; }
+  .cl-detail .cl-config, .cl-detail .cl-flow + .hud { margin-top: 20px; }
+  .cl-detail .btn-cham { flex: 1 1 auto; justify-content: center; }
+
+  /* compute: the four sizes stay fold-open rows; the open one lays its facts two across */
+  .cf-row-head { padding: 15px 2px; gap: 14px; min-height: 64px; }
+  .cf-spec { grid-template-columns: 1fr 1fr; gap: 12px 18px; padding: 0 2px 18px; }
+  .cf-spec > div:first-child { grid-column: 1 / -1; }
+
+  /* the pinned story: the same seven stations in less scroll */
+  .ch { height: calc(100vh + var(--steps) * 46vh); }
+
+  /* plans: three cards on a rail, each a complete card */
+  .cl-ladder { padding-top: 0; }
+  .cl-ladder-wire, .cl-plan-node { display: none; }
+  .ph-rail > .cl-plans > .cl-plan { flex-basis: min(80vw, 340px); padding: 20px 20px 22px; border: 1px solid var(--card-line); border-radius: 18px; background: var(--card-fill); }
+  .cl-plan-name { margin-top: 16px; font-size: 21px; }
+  .cl-plan > .body-c { margin-top: 10px; font-size: 14px; }
+  .cl-plan > .hud { margin-top: 18px; }
+  .cl-plan > .mt-auto { padding-top: 22px; }
+  .cl-plan .btn-cham { width: 100%; justify-content: center; }
+
+  /* trust: three promises as fold-open rows; the lead line stays visible, the checks open */
+  .ph-fold .tr-grid { gap: 8px; perspective: none; }
+  .ph-fold .tr-card { border-radius: 16px; cursor: pointer; -webkit-tap-highlight-color: transparent; rotate: none; }
+  .ph-fold .tr-card > div { position: relative; display: grid; grid-template-rows: auto auto 0fr; padding: 14px 16px 14px; transition: grid-template-rows .5s var(--ease); }
+  .ph-fold .tr-card > div::after { content: ''; position: absolute; right: 16px; top: 24px; width: 24px; height: 24px; border-radius: 50%; border: 1px solid rgba(169,214,255,.28);
+    background: linear-gradient(var(--ice), var(--ice)) center / 10px 1.5px no-repeat, linear-gradient(var(--ice), var(--ice)) center / 1.5px 10px no-repeat; transition: transform .45s var(--ease), background-size .3s; }
+  .tone-stone .ph-fold .tr-card > div::after { border-color: rgba(169,214,255,.3); }
+  .ph-fold .tr-icon { width: 40px; height: 40px; border-radius: 12px; }
+  .ph-fold .tr-title { font-size: 18px; }
+  .ph-fold .tr-lead { margin-top: 10px; padding-right: 8px; font-size: 14px; max-width: none; }
+  .ph-fold .tr-list { min-height: 0; overflow: hidden; margin-top: 0; }
+  .ph-fold .tr-list li:first-child { margin-top: 10px; }
+  .ph-fold .tr-list li { padding: 8px 0; }
+  .ph-fold .tr-card[data-ph-open="1"] > div, .ph-fold:not([data-ph-js]) .tr-card:first-child > div { grid-template-rows: auto auto 1fr; }
+  .ph-fold .tr-card[data-ph-open="1"] > div::after, .ph-fold:not([data-ph-js]) .tr-card:first-child > div::after { transform: rotate(180deg); background-size: 10px 1.5px, 1.5px 0; }
+  .ph-fold[data-ph-js] .tr-card.is-lead:not([data-ph-open="1"]) { background: var(--card-fill); }
+  .ph-fold .tr-card[data-ph-open="1"] { background: radial-gradient(110% 80% at 0% 0%, rgba(61,139,255,.16), transparent 60%), var(--card-fill); border-color: rgba(169,214,255,.2); }
+
+  /* small print at a readable size; small controls get a full-size touch area */
+  .cl-hero-facts li { font-size: 11.5px; letter-spacing: .1em; }
+  .cl-card-meta, .cl-card-go { font-size: 13px; }
+  .cl-card-cat { font-size: 12px; }
+  .cl-chip { position: relative; }
+  .cl-chip::after { content: ''; position: absolute; inset: -9px -4px; }
+  .ch-note, .ch-cart { font-size: 13px; }
+  .ch-file { font-size: 12.5px; }
+  .ch-stage-3d :is(.ch-tiers span, .ch-ep, .ch-bill em) { font-size: 12.5px; letter-spacing: 0; }
+  .ch-index .ch-num { font-size: 11.5px; }
+  .ce-seg button { font-size: 11.5px; letter-spacing: .08em; }
+  .ce-range { height: 44px; }
+  .ce-field { gap: 2px; }
+  .cf-spec dt, .cl-config th, .ce-bill th, .ce-axis { font-size: 11.5px; letter-spacing: .08em; }
+  .cf-row-head .text-\[13px\] { font-size: 13px; }
+
+  /* estimator and closing band: tighter, same content */
+  .ce-controls, .ce-result { padding: 22px 18px; }
+  .ce-controls > .grid { margin-top: 22px; gap: 18px; }
+  .ce-seg button { min-height: 52px; }
+  .ce-month { margin-top: 18px; }
+  .ce-stack { height: 96px; }
+  .ce-bill { margin-top: 20px; }
+  .ce-bill td:nth-child(3), .ce-bill td:nth-child(4) { white-space: nowrap; }
+  /* the total row keeps its words (the narrow table hides the second column, not this cell) */
+  .ce-bill tfoot tr { display: flex; flex-direction: column; gap: 4px; }
+  .ce-bill tfoot td, .ce-bill tfoot td:nth-child(2) { display: block; padding: 12px 0 0; text-align: left; }
+  .ce-bill tfoot td:nth-child(2) { padding-top: 0; font-size: 13px; font-weight: 400; }
+  .cl-cta { padding-top: 56px; padding-bottom: 60px; }
+}

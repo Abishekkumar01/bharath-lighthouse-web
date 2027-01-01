@@ -5,6 +5,7 @@ import { ActBand, Ladder, VsTable, type Rung, type VsRow } from '@/components/st
 import Link from 'next/link';
 import SceneFeature from '@/components/scene3d/SceneFeature';
 import { Facility3D } from '@/components/scene3d';
+import { PhFold, PhRail } from '@/components/story/pages/Phone';
 
 export const metadata: Metadata = {
   title: 'Infrastructure',
@@ -122,11 +123,11 @@ export default function Page() {
 
       <Section id="hosting" n="02" tone="light" eyebrow="Sovereign hosting" title="Hosted only where government decides"
         intro="Neural AI Governance runs only in government-controlled environments in India, such as State and MeitY-empanelled facilities and STPI. Data and models never leave. Government keeps control of the hosting; we build and run the AI stack inside it.">
-        <Cards cols={3} items={[
+        <PhRail><Cards cols={3} items={[
           { title: 'Sovereign hosting', body: 'Every model, document and log stays inside a government-controlled boundary in India.' },
           { title: 'GPU-ready AI stack', body: 'Dedicated capacity for training, fine-tuning and serving department models.' },
           { title: 'Quantum-safe security', body: 'Encryption and key protection built to resist attacks from future quantum computers.' },
-        ]} />
+        ]} /></PhRail>
       </Section>
 
       <Section id="gpu" n="03" eyebrow="GPU compute fabric" title="Dedicated capacity for department models"
@@ -138,7 +139,7 @@ export default function Page() {
         <Note>H200 and B300 figures on the route above are manufacturer specifications per accelerator. Accelerators are provided within the government’s hosting environment.</Note>
       </Section>
 
-      <Section id="cpu-first" n="04" eyebrow="CPU-first inference" title="Models that run on standard CPU servers"
+      <Section id="cpu-first" n="04" className="ph-stats" eyebrow="CPU-first inference" title="Models that run on standard CPU servers"
         intro="Through our partnership with Ziroh Labs, suitable models also run on standard CPU servers using Kompact AI, with no compression and, by the vendor’s account, no loss of accuracy. That means existing hardware, fewer scarce GPUs, less power, and deployment on-premise, in the cloud or at the edge.">
         <Stats items={[
           { v: '≈ ⅓', l: 'Of conventional AI infrastructure cost, with CPU-first inference', tag: 'Target · Bharath Lighthouse estimate' },
@@ -151,12 +152,12 @@ export default function Page() {
 
       <Section id="quantum-safe" n="05" eyebrow="Quantum-safe protection" title="Systems built today stay secure tomorrow"
         intro="As quantum computing matures, today’s cryptography may become vulnerable. The infrastructure adds quantum-safe protection alongside the controls every government system needs.">
-        <Cards cols={4} items={[
+        <PhFold><Cards cols={4} items={[
           { title: 'Quantum-safe encryption', body: 'Data at rest and in transit protected with encryption designed for the quantum era.' },
           { title: 'Quantum-safe keys', body: 'Key management and protection built to resist future attacks.' },
           { title: 'Secure communication', body: 'Protected communication between every server inside the boundary.' },
           { title: 'Controls & oversight', body: 'Access by role, a log of every request, privacy by design and a person in the loop.' },
-        ]} />
+        ]} /></PhFold>
       </Section>
 
       <Section id="compare" n="06" eyebrow="Compared" title="Sovereign stack vs the usual way"
@@ -164,7 +165,7 @@ export default function Page() {
         <VsTable us="Sovereign stack" them="The usual way" rows={VS} foot="The usual way: AI consumed as a public service outside the department’s boundary. A general comparison, not a statement about any named provider." />
       </Section>
 
-      <Section id="stpi" n="07" tone="lift" eyebrow="Partnership" title="A partnership with STPI"
+      <Section id="stpi" n="07" tone="lift" className="ph-duo" eyebrow="Partnership" title="A partnership with STPI"
         intro="Bharath Lighthouse and Software Technology Parks of India have signed a Memorandum of Understanding to collaborate on Neural AI Governance.">
         <Cards cols={4} items={[
           { title: 'Collaborate', body: 'On sovereign, secure AI solutions for government.' },

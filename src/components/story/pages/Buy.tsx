@@ -4,6 +4,7 @@ import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Live } from '@/components/page/Motion';
 import { CONTACT } from '@/content/site';
 import { useEnter } from './loop';
+import { PhRail } from './Phone';
 
 /* Buyer-side blocks: objections FAQ, verb CTA band, comparison table, engagement ladder. */
 
@@ -100,9 +101,15 @@ function MarkIcon({ m }: { m: Mark }) {
 export function VsTable({ us, them, rows, foot }: { us: string; them: string; rows: VsRow[]; foot?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useEnter(ref, '0px 0px -15% 0px');
+  // phones show one lane at a time; the two names at the top switch between them (hidden from 640px up)
+  const [side, setSide] = useState<'us' | 'them'>('us');
   return (
     <div ref={ref} className="vs">
-      <div className="vs-box" role="table" aria-label={`${us} compared with ${them}`}>
+      <div className="vs-seg" role="group" aria-label="Show answers for">
+        <button type="button" data-on={side === 'us' ? '1' : '0'} aria-pressed={side === 'us'} onClick={() => setSide('us')}>{us}</button>
+        <button type="button" data-on={side === 'them' ? '1' : '0'} aria-pressed={side === 'them'} onClick={() => setSide('them')}>{them}</button>
+      </div>
+      <div className="vs-box" data-side={side} role="table" aria-label={`${us} compared with ${them}`}>
         <div className="vs-row vs-head" role="row">
           <span className="vs-l vs-k" role="columnheader">What matters</span>
           <span className="vs-c vs-us" role="columnheader"><span className="vs-pill">{us}</span></span>
@@ -137,7 +144,7 @@ export function Ladder({ rungs, aside }: { rungs: Rung[]; aside?: ReactNode }) {
       <svg className="ld-wire hidden md:block" viewBox={`0 0 ${n * 100} 200`} preserveAspectRatio="none" aria-hidden>
         <path d={wire} className="ld-path" vectorEffect="non-scaling-stroke" />
       </svg>
-      <div className="ld-grid" style={css({ '--n': n })}>
+      <PhRail><div className="ld-grid" style={css({ '--n': n })}>
         {rungs.map((r, i) => (
           <div key={r.title} className="ld-rung" style={css({ '--i': i, '--lift': `${i * 28}px` })}>
             <span className="ld-node" aria-hidden><span /></span>
@@ -151,7 +158,7 @@ export function Ladder({ rungs, aside }: { rungs: Rung[]; aside?: ReactNode }) {
             )}
           </div>
         ))}
-      </div>
+      </div></PhRail>
       {aside && <div className="mt-12">{aside}</div>}
     </div>
   );
