@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type RefObject } from 'react';
 
 /* ------------------------------------------------------------------
    One shared scroll driver for every story scene on the page.
@@ -174,3 +174,13 @@ export function camera(root: HTMLElement, p: number, t: number, full: Box, cuts:
   const vb = `${c.cur[0].toFixed(1)} ${c.cur[1].toFixed(1)} ${c.cur[2].toFixed(1)} ${c.cur[3].toFixed(1)}`;
   if (vb !== c.vb) { c.vb = vb; c.moved = true; c.svg.setAttribute('viewBox', vb); }
 }
+
+/* ---------- phones: the whole picture in one view ----------
+   Most scenes do not move a camera on a phone: the drawing is laid out again for a narrow screen (a second set of
+   positions in the scene's own file), so the whole structure is on show and the steps light it in place.
+   usePhone() tells the scene which layout to draw; the server and the first paint always draw the wide one. */
+const PHONE_Q = '(max-width: 767px)';
+const subPhone = (cb: () => void) => { const mq = window.matchMedia(PHONE_Q); mq.addEventListener('change', cb); return () => mq.removeEventListener('change', cb); };
+export function usePhone() { return useSyncExternalStore(subPhone, () => window.matchMedia(PHONE_Q).matches, () => false); }
+/** forget the elements found in a scene: call when its drawing has been laid out again, so the next frame finds the new ones */
+export function forget(root: HTMLElement | null) { if (root) { cache.delete(root); cams.delete(root); } }

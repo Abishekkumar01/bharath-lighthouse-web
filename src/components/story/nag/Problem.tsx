@@ -1,7 +1,7 @@
 'use client';
-import { useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { Scene, Tag } from './Scene';
-import { camera, cham, els, el, fade, seg, setP, setStage, smooth, stageOf, useScrub, useVisible, type Box, type Shot } from './driver';
+import { cham, els, el, fade, forget, seg, setP, setStage, smooth, stageOf, usePhone, useScrub, useVisible } from './driver';
 
 /* 01 · The problem: every department system is an island with its own database.
    The islands float apart, each on its own. Signals leave each system toward its
@@ -9,27 +9,29 @@ import { camera, cham, els, el, fade, seg, setP, setStage, smooth, stageOf, useS
    break flashes as each one fails. The same record sits in four systems; there is no
    single view; the decision waits, pulsing, for reports that crawl in. */
 
-const W = 136, H = 64;
-const SYS = [
-  { k: 'ERP', x: 64, y: 58 }, { k: 'MIS', x: 330, y: 26 }, { k: 'GIS', x: 596, y: 84 },
-  { k: 'e-Office', x: 96, y: 278 }, { k: 'Billing', x: 384, y: 222 }, { k: 'Portals', x: 606, y: 312 },
-  { k: 'Mobile apps', x: 262, y: 424 },
-];
-const C = SYS.map((s) => ({ x: s.x + W / 2, y: s.y + H / 2 }));
+const H = 64;
+const NAMES = ['ERP', 'MIS', 'GIS', 'e-Office', 'Billing', 'Portals', 'Mobile apps'];
+/* Two layouts of the same picture. Wide screens: seven islands across 800 units.
+   Phones: the same seven drawn again 560 units wide, closer together and with larger names, so all of them, their
+   broken links and the waiting decision are on show at once (no camera). */
+type Layout = { vb: string; w: number; at: [number, number][]; mid: [number, number]; off: { x: number; y: number }; frame: [number, number, number, number]; note: [number, number] };
+const D: Layout = { vb: '0 0 800 540', w: 136, at: [[64, 58], [330, 26], [596, 84], [96, 278], [384, 222], [606, 312], [262, 424]], mid: [400, 270], off: { x: 640, y: 470 }, frame: [28, 6, 744, 528], note: [400, 528] };
+const M: Layout = { vb: '0 0 560 548', w: 158, at: [[16, 76], [200, 58], [384, 96], [26, 254], [208, 214], [390, 286], [108, 402]], mid: [280, 270], off: { x: 300, y: 500 }, frame: [6, 4, 548, 538], note: [280, 530] };
+const centres = (L: Layout) => L.at.map(([x, y]) => ({ x: x + L.w / 2, y: y + H / 2 }));
 const LINKS: [number, number][] = [[0, 1], [1, 2], [0, 3], [3, 4], [1, 4], [4, 5], [2, 5], [4, 6], [3, 6]];
 const DUP = [0, 1, 3, 4]; // systems that hold the same record
-const OFF = { x: 640, y: 470 }; // the waiting decision
 const GAP = 16; // half the break in each link
 const PERIOD = 3.4; // seconds for one signal's try
 
 const CUTS = [0.14, 0.34, 0.54, 0.74, 0.92];
-const FULL: Box = [0, 0, 800, 540];
-/* phones: all seven islands, then across the broken links, the four copies of one record, the frame that holds nothing, the waiting decision */
-const SHOTS: Shot[] = [[FULL, [10, 0, 480, 410]], [[10, 0, 480, 410], [320, 110, 480, 410]], [30, 4, 520, 440], [[0, -6, 480, 410], [320, -6, 480, 410]], [404, 190, 520, 350], FULL];
 const easeOut = (x: number) => 1 - (1 - x) ** 3;
 
 export default function Problem() {
   const ref = useRef<HTMLElement>(null);
+  const phone = usePhone();
+  const L = phone ? M : D;
+  const lay = useRef({ L, C: centres(L) });
+  useLayoutEffect(() => { lay.current = { L, C: centres(L) }; parts.current = null; forget(ref.current); }, [L]);
   useVisible(ref);
   const fail = useRef<boolean[]>(LINKS.map(() => false));
   const parts = useRef<{ l1: SVGLineElement; l2: SVGLineElement; x: SVGGElement | null }[] | null>(null);
@@ -38,14 +40,14 @@ export default function Problem() {
     const root = ref.current; if (!root) return;
     setP(root, p);
     const st = stageOf(p, CUTS);
-    camera(root, p, t, FULL, CUTS, SHOTS);
     setStage(root, st);
+    const { C, L: { mid, off: OFF } } = lay.current;
 
     // the islands drift apart as the story goes on, and each floats on its own
     const drift = smooth(seg(p, 0.1, 1)) * 0.07;
     const P = C.map((c, i) => ({
-      x: c.x + (c.x - 400) * drift + Math.sin(t * 0.5 + i * 1.7) * 2.4,
-      y: c.y + (c.y - 270) * drift + Math.sin(t * 0.62 + i * 2.3) * 3.2,
+      x: c.x + (c.x - mid[0]) * drift + Math.sin(t * 0.5 + i * 1.7) * 2.4,
+      y: c.y + (c.y - mid[1]) * drift + Math.sin(t * 0.62 + i * 2.3) * 3.2,
     }));
     els<SVGGElement>(root, '[data-sys]').forEach((g, i) => {
       g.setAttribute('transform', `translate(${(P[i].x - C[i].x).toFixed(1)} ${(P[i].y - C[i].y).toFixed(1)})`);
@@ -114,6 +116,8 @@ export default function Problem() {
     el<SVGSVGElement>(root, 'svg')?.style.setProperty('opacity', String(1 - smooth(seg(p, 0.9, 0.97)) * 0.72));
   }, { live: true });
 
+  const W = L.w, OFF = L.off, F = L.frame;
+  const SYS = NAMES.map((k, i) => ({ k, x: L.at[i][0], y: L.at[i][1] }));
   return (
     <Scene ref={ref} id="problem" n="01" eyebrow="The problem" title="Digital, but fragmented" vh={220}
       intro="Departments have invested in ERP, MIS, GIS, e-Office, billing, portals and mobile apps, each built for a narrow purpose on a different vendor’s database. Institutional knowledge stays locked in files and in people."
@@ -124,7 +128,7 @@ export default function Problem() {
         { title: 'Weak visibility', body: 'There is no unified view of programmes, citizens or performance.' },
         { title: 'Delayed decisions', body: 'Fragmented data slows analysis, so decisions wait for reports.' },
       ]}>
-      <svg viewBox="0 0 800 540" className="nag-svg nag-pb" role="img" aria-label="Seven department systems as separate islands whose links break halfway">
+      <svg viewBox={L.vb} className={`nag-svg nag-pb${phone ? ' nag-whole' : ''}`} role="img" aria-label="Seven department systems as separate islands whose links break halfway">
         <defs>
           <linearGradient id="pb-panel" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0" stopColor="#1a2130" /><stop offset="1" stopColor="#0d1119" />
@@ -136,9 +140,9 @@ export default function Problem() {
 
         {/* "unified view" frame that holds nothing */}
         <g data-view style={{ opacity: 0 }}>
-          <path d={cham(28, 6, 744, 528, 18)} className="nag-frame-dash nag-pb-frame" />
-          <Tag x={46} y={30} className="nag-t-dim">Unified view</Tag>
-          <Tag x={754} y={30} anchor="end" className="nag-t-dim">No single picture</Tag>
+          <path d={cham(F[0], F[1], F[2], F[3], 18)} className="nag-frame-dash nag-pb-frame" />
+          <Tag x={F[0] + 18} y={F[1] + 24 + (phone ? 4 : 0)} className="nag-t-dim">Unified view</Tag>
+          <Tag x={F[0] + F[2] - 18} y={F[1] + 24 + (phone ? 4 : 0)} anchor="end" className="nag-t-dim">No single picture</Tag>
         </g>
 
         {/* broken links (positions are written every frame, so they follow the floating islands) */}
@@ -183,9 +187,7 @@ export default function Problem() {
           </g>
         ))}
         <g data-dupnote style={{ opacity: 0 }}>
-          <Tag x={400} y={528} anchor="middle" className="nag-t-ice nag-wide">The same record, typed into four systems</Tag>
-          {/* phones: the same words in three short lines, in the clear space among the four systems the close view shows */}
-          {['The same record,', 'typed into', 'four systems'].map((l, i) => <Tag key={l} x={292} y={182 + i * 20} anchor="middle" className="nag-t-ice nag-narrow">{l}</Tag>)}
+          <Tag x={L.note[0]} y={L.note[1]} anchor="middle" className="nag-t-ice">The same record, typed into four systems</Tag>
         </g>
 
         {/* the decision that waits */}
@@ -195,8 +197,8 @@ export default function Problem() {
           <circle cx={OFF.x} cy={OFF.y} r={24} className="nag-ring-bg" />
           <circle cx={OFF.x} cy={OFF.y} r={24} data-clock pathLength={1} className="nag-ring" transform={`rotate(-90 ${OFF.x} ${OFF.y})`} />
           <circle cx={OFF.x} cy={OFF.y} r={4} className="nag-hub-dot nag-pb-wait" />
-          <Tag x={OFF.x + 36} y={OFF.y - 4} className="nag-t-ink">Decision</Tag>
-          <Tag x={OFF.x + 36} y={OFF.y + 12} className="nag-t-dim">waiting for reports</Tag>
+          <Tag x={OFF.x + 36} y={OFF.y - (phone ? 6 : 4)} className="nag-t-ink">Decision</Tag>
+          <Tag x={OFF.x + 36} y={OFF.y + (phone ? 14 : 12)} className="nag-t-dim">waiting for reports</Tag>
         </g>
       </svg>
       <div data-quote className="nag-quote" style={{ opacity: 0 }}>

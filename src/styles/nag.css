@@ -463,6 +463,8 @@
   .nag-grid { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: center; align-content: center; gap: 22px; padding: 50px 22px 20px; }
   .nag-visual { order: 0; width: auto; margin-left: 0; }
   .nag-svg { max-height: calc(100svh - 84px); }
+  /* (the phone layouts drawn whole, see .nag-whole below, use the screen's height here too) */
+  .nag-visual .nag-svg.nag-whole { max-height: calc(100svh - 84px); }
   .nag-steps { min-height: 110px; margin-top: 8px !important; }
   .nag-title { font-size: 19px !important; }
 }
@@ -482,6 +484,17 @@
   .nag-svg .nag-t-xs.nag-t-dim.nag-keep { display: inline; }
   .nag-svg .nag-wide { display: none; }
   .nag-svg .nag-narrow { display: inline; }
+
+  /* the whole picture in one view (most scenes): drawn again for a narrow screen in the scene's own file, 560 units
+     wide, so nothing is cut and its labels read at 10px and up without a camera. The stage takes the picture's own
+     shape, up to half the screen, and is not masked: its top row of labels sits close to the edge */
+  .nag-svg.nag-whole { height: auto; max-height: 50svh; overflow: visible; -webkit-mask-image: none; mask-image: none; }
+  .nag-whole .nag-t { font-size: 16px; letter-spacing: .08em; }
+  .nag-whole .nag-t-xs { font-size: 15px; letter-spacing: .06em; }
+  .nag-whole .nag-log-t { transform: none; }
+  .nag-whole .nag-t-xxs { font-size: 12.5px; }
+  /* before the first step the introduction stands where the steps will: no room is held for both, so a short screen still shows the whole picture */
+  .nag-scene[data-stage="-1"] .nag-steps { min-height: 0; }
 }
 
 /* ==================================================================

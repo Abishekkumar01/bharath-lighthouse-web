@@ -1,7 +1,7 @@
 'use client';
-import { useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { Scene, Tag } from './Scene';
-import { camera, cham, draw, els, el, fade, seg, setP, setStage, smooth, stageOf, useScrub, useVisible, type Box, type Shot } from './driver';
+import { cham, draw, els, el, fade, forget, seg, setP, setStage, smooth, stageOf, usePhone, useScrub, useVisible } from './driver';
 
 /* 02 · The framework: the same systems, untouched, in a row. An intelligence layer
    settles above them, wires down to each one (connect), a sovereign boundary closes
@@ -9,11 +9,25 @@ import { camera, cham, draw, els, el, fade, seg, setP, setStage, smooth, stageOf
    (make intelligent). */
 
 const SYS = ['ERP', 'MIS', 'GIS', 'e-Office', 'Billing', 'Portals', 'Apps'];
-const BW = 92, GAP = 14, X0 = (800 - (SYS.length * BW + (SYS.length - 1) * GAP)) / 2;
-const SX = SYS.map((_, i) => X0 + i * (BW + GAP));
-const CX = SX.map((x) => x + BW / 2);
-const ROW_Y = 418, LAYER_Y = 214, LAYER_H = 66;
-const OUT = [{ k: 'Answers', x: 190 }, { k: 'Drafts', x: 400 }, { k: 'Insight', x: 610 }];
+const LAYER_H = 66;
+/* Two layouts of the same picture. Wide screens: the seven systems in one row, 800 units across.
+   Phones: the picture drawn again 560 units wide with the systems in two staggered rows, so every name fits inside
+   its own box at a readable size and the whole structure is on show at once (no camera). */
+type Layout = {
+  vb: string; vw: number; bw: number; sx: number[]; cx: number[]; ry: number[]; layerX: number; layerW: number; layerY: number;
+  out: { k: string; x: number }[]; outY: number; bound: [number, number, number, number]; tagY: number; footY: [number, number]; topY: number;
+};
+const D: Layout = (() => {
+  const bw = 92, gap = 14, x0 = (800 - (SYS.length * bw + (SYS.length - 1) * gap)) / 2;
+  const sx = SYS.map((_, i) => x0 + i * (bw + gap));
+  return { vb: '0 0 800 540', vw: 800, bw, sx, cx: sx.map((x) => x + bw / 2), ry: SYS.map(() => 418), layerX: x0 - 8, layerW: 800 - 2 * (x0 - 8), layerY: 214,
+    out: [{ k: 'Answers', x: 190 }, { k: 'Drafts', x: 400 }, { k: 'Insight', x: 610 }], outY: 56, bound: [14, 136, 772, 382], tagY: 160, footY: [506, 506], topY: 36 };
+})();
+const M: Layout = (() => {
+  const bw = 118, cx = SYS.map((_, i) => 70 + i * 70);
+  return { vb: '0 0 560 530', vw: 560, bw, sx: cx.map((x) => x - bw / 2), cx, ry: SYS.map((_, i) => (i % 2 ? 386 : 310)), layerX: 12, layerW: 536, layerY: 182,
+    out: [{ k: 'Answers', x: 100 }, { k: 'Drafts', x: 280 }, { k: 'Insight', x: 460 }], outY: 44, bound: [4, 112, 552, 412], tagY: 488, footY: [464, 510], topY: 24 };
+})();
 // small line glyphs for the three outputs: a reply, a page, a rising chart
 const GLYPH = [
   'M-7 -5 H7 V3 H-1 L-5 7 V3 H-7 Z',
@@ -21,21 +35,21 @@ const GLYPH = [
   'M-7 6 H7 M-5 6 V1 M-1 6 V-3 M3 6 V-6',
 ];
 const CUTS = [0.3, 0.5, 0.7];
-const FULL: Box = [0, 0, 800, 540];
-/* phones: in on the layer as it lands, along the row as each system is wired, back along the boundary, then up to what officers receive */
-const SHOTS: Shot[] = [[FULL, [0, 150, 470, 400]], [[0, 150, 470, 400], [330, 150, 470, 400]], [[330, 116, 470, 424], [0, 116, 470, 424]], [[50, 6, 480, 410], [270, 6, 480, 410]]];
-const LAYER_X = X0 - 8, LAYER_W = 800 - 2 * (X0 - 8);
 
 export default function Framework() {
   const ref = useRef<HTMLElement>(null);
+  const phone = usePhone();
+  const L = phone ? M : D;
+  const live = useRef(L);
+  useLayoutEffect(() => { live.current = L; forget(ref.current); }, [L]);
   useVisible(ref);
 
   useScrub(ref, (p, t) => {
     const root = ref.current; if (!root) return;
     setP(root, p);
     const st = stageOf(p, CUTS);
-    camera(root, p, t, FULL, CUTS, SHOTS);
     setStage(root, st);
+    const { cx: CX, ry: RY, layerY: LAYER_Y, out: OUT, outY } = live.current;
 
     // systems are already there (they rise in as the scene arrives); the layer descends and settles
     const land = smooth(seg(p, 0.06, 0.28));
@@ -59,7 +73,7 @@ export default function Framework() {
       const i = j % SYS.length, k = Math.floor(j / SYS.length);
       const ph = (t * 0.55 + i * 0.13 + k * 0.5) % 1;
       c.setAttribute('cx', String(CX[i]));
-      c.setAttribute('cy', (ROW_Y - ph * (ROW_Y - LAYER_Y - LAYER_H)).toFixed(1));
+      c.setAttribute('cy', (RY[i] - ph * (RY[i] - LAYER_Y - LAYER_H)).toFixed(1));
       c.style.opacity = String(seg(p, 0.42, 0.5) * Math.sin(ph * Math.PI));
     });
 
@@ -76,12 +90,13 @@ export default function Framework() {
     els<SVGCircleElement>(root, '[data-rise]').forEach((c, i) => {
       const ph = (t * 0.5 + i * 0.31) % 1, o = OUT[i % 3];
       c.setAttribute('cx', String(o.x));
-      c.setAttribute('cy', (LAYER_Y - ph * (LAYER_Y - 96)).toFixed(1));
+      c.setAttribute('cy', (LAYER_Y - ph * (LAYER_Y - outY - 40)).toFixed(1));
       c.style.opacity = String(seg(p, 0.82, 0.88) * Math.sin(ph * Math.PI));
     });
     fade(el(root, '[data-keep]'), seg(p, 0.86, 0.94));
   }, { live: true });
 
+  const { sx: SX, cx: CX, ry: RY, bw: BW, layerX: LAYER_X, layerW: LAYER_W, layerY: LAYER_Y, out: OUT, outY, bound: B } = L;
   return (
     <Scene ref={ref} id="framework" n="02" eyebrow="The framework" title="An intelligence layer, not another application" vh={220}
       intro="Neural AI Governance sits above existing systems. Custom-built small language models, trained on each department’s own Acts, rules, orders, files and decisions, form a layer of intelligence that knows each department’s context."
@@ -91,7 +106,7 @@ export default function Framework() {
         { k: 'Govern', title: 'Inside a sovereign boundary', body: 'Department models run on government-controlled infrastructure in India, with controlled access, full auditability and privacy by design.' },
         { k: 'Make intelligent', title: 'Shaped around how government works', body: 'Acts and rules, workflows, hierarchies, schemes, roles and permissions shape the answers. Government should not adapt to software.' },
       ]}>
-      <svg viewBox="0 0 800 540" className="nag-svg" role="img" aria-label="An intelligence layer settles above seven existing systems and wires down to each one">
+      <svg viewBox={L.vb} className={`nag-svg${phone ? ' nag-whole' : ''}`} role="img" aria-label="An intelligence layer settles above seven existing systems and wires down to each one">
         <defs>
           <linearGradient id="fw-layer" x1="0" x2="1">
             <stop offset="0" stopColor="#1f5fff" stopOpacity=".05" /><stop offset=".5" stopColor="#3d8bff" stopOpacity=".32" /><stop offset="1" stopColor="#1f5fff" stopOpacity=".05" />
@@ -106,28 +121,28 @@ export default function Framework() {
         </defs>
 
         {/* sovereign boundary */}
-        <path data-bound d={cham(14, 136, 772, 382, 20)} pathLength={1} className="nag-bound" />
-        <g data-gtag style={{ opacity: 0 }}><Tag x={34} y={160} className="nag-t-ice">Sovereign boundary · India</Tag></g>
-        <g data-gtag style={{ opacity: 0 }}><Tag x={766} y={160} anchor="end" className="nag-t-dim">Role-based access</Tag></g>
-        <g data-gtag style={{ opacity: 0 }}><Tag x={766} y={506} anchor="end" className="nag-t-dim">Audit logs · privacy by design</Tag></g>
+        <path data-bound d={cham(B[0], B[1], B[2], B[3], 20)} pathLength={1} className="nag-bound" />
+        <g data-gtag style={{ opacity: 0 }}><Tag x={B[0] + 20} y={L.tagY} className="nag-t-ice">Sovereign boundary · India</Tag></g>
+        <g data-gtag style={{ opacity: 0 }}>{!phone && <Tag x={B[0] + B[2] - 20} y={L.tagY} anchor="end" className="nag-t-dim">Role-based access</Tag>}</g>
+        <g data-gtag style={{ opacity: 0 }}><Tag x={phone ? B[0] + 20 : B[0] + B[2] - 20} y={L.footY[1]} anchor={phone ? 'start' : 'end'} className="nag-t-dim">Audit logs · privacy by design</Tag></g>
 
         {/* outputs to officers */}
-        {OUT.map((o) => <line key={o.k} data-outw x1={o.x} y1={LAYER_Y} x2={o.x} y2={96} pathLength={1} className="nag-wire" />)}
+        {OUT.map((o) => <line key={o.k} data-outw x1={o.x} y1={LAYER_Y} x2={o.x} y2={outY + 40} pathLength={1} className="nag-wire" />)}
         {OUT.map((o) => (
           <g key={o.k} data-out style={{ opacity: 0 }}>
-            <path d={cham(o.x - 66, 56, 132, 40, 12)} className="nag-panel nag-panel-ice nag-fw-out" />
-            <path d={GLYPH[OUT.indexOf(o)]} transform={`translate(${o.x - 40} 76)`} className="nag-fw-glyph" />
-            <Tag x={o.x + 8} y={80} anchor="middle" className="nag-t-ink">{o.k}</Tag>
+            <path d={cham(o.x - 66, outY, 132, 40, 12)} className="nag-panel nag-panel-ice nag-fw-out" />
+            <path d={GLYPH[OUT.indexOf(o)]} transform={`translate(${o.x - (phone ? 48 : 40)} ${outY + 20})`} className="nag-fw-glyph" />
+            <Tag x={o.x + (phone ? 11 : 8)} y={outY + (phone ? 26 : 24)} anchor="middle" className="nag-t-ink">{o.k}</Tag>
           </g>
         ))}
-        <g data-out style={{ opacity: 0 }}><Tag x={400} y={36} anchor="middle" className="nag-t-dim">To officers, in their daily work</Tag></g>
+        <g data-out style={{ opacity: 0 }}><Tag x={L.vw / 2} y={L.topY} anchor="middle" className="nag-t-dim">To officers, in their daily work</Tag></g>
         {[0, 1, 2, 3, 4, 5].map((i) => <circle key={i} data-rise r={2.6} className="nag-dot" style={{ opacity: 0 }} />)}
 
         {/* wires down to each system */}
         {CX.map((x, i) => (
           <g key={i}>
-            <line data-wire x1={x} y1={LAYER_Y + LAYER_H} x2={x} y2={ROW_Y} pathLength={1} className="nag-wire" />
-            <line x1={x} y1={ROW_Y} x2={x} y2={LAYER_Y + LAYER_H} className="nag-fw-data" style={{ ['--i' as string]: i }} />
+            <line data-wire x1={x} y1={LAYER_Y + LAYER_H} x2={x} y2={RY[i]} pathLength={1} className="nag-wire" />
+            <line x1={x} y1={RY[i]} x2={x} y2={LAYER_Y + LAYER_H} className="nag-fw-data" style={{ ['--i' as string]: i }} />
           </g>
         ))}
         {CX.flatMap((_, i) => [0, 1].map((k) => <circle key={`${i}-${k}`} data-up r={2.3} className="nag-dot" style={{ opacity: 0 }} />))}
@@ -138,8 +153,8 @@ export default function Framework() {
           <path data-glow d={cham(LAYER_X, LAYER_Y, LAYER_W, LAYER_H, 14)} fill="url(#fw-layer)" style={{ opacity: 0 }} />
           {/* once live, a slow band of light keeps moving along the layer */}
           <g clipPath="url(#fw-clip)"><rect x={LAYER_X - 220} y={LAYER_Y} width={220} height={LAYER_H} fill="url(#fw-sweep)" className="nag-fw-sweep" style={{ ['--fw-run' as string]: `${LAYER_W + 220}px` }} /></g>
-          <Tag x={X0 + 8} y={LAYER_Y + 20} className="nag-t-ice">Intelligence layer</Tag>
-          <Tag x={800 - X0 - 8} y={LAYER_Y + 20} anchor="end" className="nag-t-dim">department models · rules · context</Tag>
+          <Tag x={LAYER_X + 16} y={LAYER_Y + (phone ? 24 : 20)} className="nag-t-ice">Intelligence layer</Tag>
+          {!phone && <Tag x={LAYER_X + LAYER_W - 16} y={LAYER_Y + 20} anchor="end" className="nag-t-dim">department models · rules · context</Tag>}
           <line data-spine x1={CX[0]} y1={LAYER_Y + 44} x2={CX[CX.length - 1]} y2={LAYER_Y + 44} pathLength={1} className="nag-wire" />
           {CX.map((x, i) => (
             <g key={i}>
@@ -153,16 +168,16 @@ export default function Framework() {
         {SYS.map((s, i) => (
           <g key={s} data-sys data-on="0" className="nag-fw-sys">
             <g className="nag-pb-in" style={{ ['--i' as string]: i }}>
-              <path d={cham(SX[i], ROW_Y, BW, 54, 11)} fill="url(#fw-panel)" className="nag-pb-panel nag-fw-sysp" />
-              <circle cx={SX[i] + BW - 11} cy={ROW_Y + 11} r={2.4} className="nag-fw-led" />
-              <Tag x={CX[i]} y={ROW_Y + 24} anchor="middle" className="nag-t-ink">{s}</Tag>
-              <g transform={`translate(${CX[i] - 7} ${ROW_Y + 31})`} className="nag-pb-db">
+              <path d={cham(SX[i], RY[i], BW, 54, 11)} fill="url(#fw-panel)" className="nag-pb-panel nag-fw-sysp" />
+              <circle cx={SX[i] + BW - 11} cy={RY[i] + 11} r={2.4} className="nag-fw-led" />
+              <Tag x={CX[i]} y={RY[i] + 24} anchor="middle" className="nag-t-ink">{s}</Tag>
+              <g transform={`translate(${CX[i] - 7} ${RY[i] + 31})`} className="nag-pb-db">
                 <path d="M0 3 V13 A7 2.6 0 0 0 14 13 V3" /><path d="M0 8 A7 2.6 0 0 0 14 8" /><ellipse cx={7} cy={3} rx={7} ry={2.6} />
               </g>
             </g>
           </g>
         ))}
-        <g data-keep style={{ opacity: 0 }}><Tag x={34} y={506} className="nag-t-dim">Existing systems keep running</Tag></g>
+        <g data-keep style={{ opacity: 0 }}><Tag x={B[0] + 20} y={L.footY[0]} className="nag-t-dim">Existing systems keep running</Tag></g>
       </svg>
     </Scene>
   );
