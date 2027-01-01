@@ -7,6 +7,7 @@ import { LogoMark, LogoWord } from '@/components/brand/Logo';
 import { useApp } from '@/lib/store';
 import { audio } from '@/lib/audio';
 import { requestReturn } from './LoopReturn';
+import ThemeToggle, { useThemeSync } from './ThemeToggle';
 
 function Chevron({ open }: { open: boolean }) {
   return <svg width="8" height="8" viewBox="0 0 10 10" className={`transition-transform duration-300 ${open ? 'rotate-180' : ''}`} aria-hidden><path d="M1 3l4 4 4-4" stroke="currentColor" strokeWidth="1.5" fill="none" /></svg>;
@@ -78,6 +79,7 @@ function PreviewPanel({ g, onPick }: { g: NavGroup; onPick: () => void }) {
 export default function Header() {
   const pathname = usePathname();
   const router = useRouter();
+  useThemeSync();
   const [open, setOpen] = useState<number | null>(null);
   const [menu, setMenu] = useState(false);
   // phones: which menu group is unfolded (-1: none)
@@ -256,6 +258,7 @@ export default function Header() {
               </ul>
             </nav>
             <div className="flex items-center gap-2.5">
+              <ThemeToggle className="!hidden sm:!inline-grid" />
               <Link href="/contact" className="hdr-btn hdr-btn-ghost !hidden sm:!inline-flex"><span className="live" aria-hidden />Talk to us</Link>
               <button className="hdr-btn hdr-btn-solid" onClick={toggleMenu} aria-expanded={menu} aria-label={menu ? 'Close menu' : 'Open menu'} data-sfx="none"><Burger />{menu ? 'Close' : 'Menu'}</button>
             </div>
@@ -316,6 +319,7 @@ export default function Header() {
         </div>
         {/* phones: the two things people open a menu to do stay under the thumb */}
         <div className="menu-dock">
+          <ThemeToggle className="menu-dock-theme" />
           <Link href="/contact" onClick={() => setMenu(false)} className="menu-dock-main">Talk to us<span aria-hidden>→</span></Link>
           <a href={CONTACT.phoneHref} className="menu-dock-call" aria-label={`Call ${CONTACT.phone}`}>
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 4h3.2l1.6 4.2-2 1.4a11 11 0 0 0 6.6 6.6l1.4-2 4.2 1.6V19a2 2 0 0 1-2 2A15 15 0 0 1 3 6a2 2 0 0 1 2-2Z" /></svg>

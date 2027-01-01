@@ -13,6 +13,7 @@
 @import "../styles/data.css";     /* NL to SQL + AI Dashboards pages */
 @import "../styles/cloud.css";    /* AI Cloud (pay-as-you-go) page */
 @import "../styles/about.css";    /* About page: hero shift, cert band, photo fan */
+@import "../styles/theme-light.css"; /* light theme (proof): scoped to html[data-theme="light"] */
 
 /* ============================================================
    Bharath Lighthouse — design tokens
