@@ -5,7 +5,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Environment, Lightformer, PerformanceMonitor } from '@react-three/drei';
 import { EffectComposer, EffectGroup, Bloom, Noise, Vignette, ToneMapping, SMAA, FXAA } from '@react-three/postprocessing';
 import { ToneMappingMode, BlendFunction, type BloomEffect } from 'postprocessing';
-import { director, smooth, SUBJECT, TOUCH, updateDirector, WORLDS, type WorldId } from './director';
+import { CHAPTERS, director, smooth, SUBJECT, TOUCH, updateDirector, WORLD_OF, type WorldId } from './director';
 import { RIG } from './rig';
 import { assets } from './assets';
 import RingWorld from './worlds/RingWorld';
@@ -16,7 +16,8 @@ import ComputeWorld from './worlds/ComputeWorld';
 import NetworkWorld from './worlds/NetworkWorld';
 import LogoWorld from './worlds/LogoWorld';
 import IntroSilk from './IntroSilk';
-import { useApp } from '@/lib/store';
+import { useApp, scrollState } from '@/lib/store';
+import { introState } from '@/components/loader/intro';
 import { audio } from '@/lib/audio';
 
 /** Tall screens: how far (as a share of the height) the picture slides down at this point of a chapter. */
@@ -149,7 +150,7 @@ function Studio() {
  */
 // renderers that have already compiled and rendered every world (Next keeps the home page alive between visits)
 const WARMED = new WeakSet<THREE.WebGLRenderer>();
-function Warmup({ onShow }: { onShow: (on: boolean) => void }) {
+function Warmup({ onShow, worlds }: { onShow: (on: boolean) => void; worlds: WorldId[] }) {
   const { gl, scene, camera, invalidate } = useThree();
   const setLoaded = useApp((s) => s.setLoaded);
   // behind the loader the film draws only on request: n frames, each asked for
@@ -184,11 +185,11 @@ function Warmup({ onShow }: { onShow: (on: boolean) => void }) {
       });
       seen.forEach((t) => { try { gl.initTexture(t); } catch { /* render targets etc. */ } });
       // one real frame per world: uploads geometry and settles anything compiled lazily
-      for (let i = 0; i < WORLDS.length; i++) {
-        director.force = WORLDS[i] as WorldId;
+      for (let i = 0; i < worlds.length; i++) {
+        director.force = worlds[i];
         await wait(2);
         if (dead) return;
-        setLoaded(0.6 + 0.38 * ((i + 1) / WORLDS.length));
+        setLoaded(0.6 + 0.38 * ((i + 1) / worlds.length));
       }
       director.force = null;
       await wait(2);
@@ -197,6 +198,7 @@ function Warmup({ onShow }: { onShow: (on: boolean) => void }) {
       onShow(true);
     })();
     return () => { dead = true; director.force = null; onShow(false); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the list of worlds is fixed for the life of the page
   }, [gl, scene, camera, setLoaded, onShow, wait]);
   return null;
 }
@@ -274,7 +276,24 @@ function gpuTier() {
   return { integrated, phone, max, start: integrated ? Math.min(max, 1) : Math.min(max, 1.75), min: Math.min(max, 1) };
 }
 
-const STAGE_PARTS = [Studio, RingWorld, IndiaWorld, SoudhaWorld, CoreWorld, ComputeWorld, NetworkWorld, LogoWorld, IntroSilk];
+/** Everything on the stage, in draw order. `w` names the world a part draws; `late` parts are not needed for the
+ *  opening: on phones they are built after the site has opened (see Stage). */
+const STAGE_PARTS: { C: React.ComponentType; w?: WorldId; late?: boolean }[] = [
+  { C: Studio }, { C: RingWorld, w: 'ring' }, { C: IndiaWorld, w: 'india' },
+  { C: SoudhaWorld, w: 'soudha', late: true }, { C: CoreWorld, w: 'core', late: true }, { C: ComputeWorld, w: 'compute', late: true },
+  { C: NetworkWorld, w: 'network', late: true }, { C: LogoWorld, w: 'logo', late: true }, { C: IntroSilk },
+];
+/** phones build the later worlds after opening; laptops build everything behind the loader, as before */
+const DEFER = TOUCH && !DBG.has('eager');
+const EARLY = STAGE_PARTS.map((p, i) => i).filter((i) => !(DEFER && STAGE_PARTS[i].late));
+const LATE = STAGE_PARTS.map((p, i) => i).filter((i) => DEFER && STAGE_PARTS[i].late);
+
+/** A world built after opening: its shaders compile in the background as soon as it is on the stage. */
+function LateCompile() {
+  const { gl, scene, camera } = useThree();
+  useEffect(() => { gl.compileAsync(scene, camera).catch(() => undefined); }, [gl, scene, camera]);
+  return null;
+}
 
 export default function Stage() {
   const tier = useMemo(gpuTier, []);
@@ -294,10 +313,29 @@ export default function Stage() {
   }, [live]);
   const [built, setBuilt] = useState(1);
   useEffect(() => {
-    if (built >= STAGE_PARTS.length) return;
+    if (built >= EARLY.length) return;
     let b = 0; const a = requestAnimationFrame(() => { b = requestAnimationFrame(() => setBuilt((n) => n + 1)); });
     return () => { cancelAnimationFrame(a); cancelAnimationFrame(b); };
   }, [built]);
+  // Phones: the later worlds (Vidhana Soudha onward) are built once the site is open, one at a time, in moments
+  // when the page is not being scrolled. A world that is about to be needed is built at once, whatever is going on.
+  const [late, setLate] = useState(0);
+  useEffect(() => {
+    if (!live || late >= LATE.length) return;
+    const t0 = performance.now(); let y = scrollState.y, still = performance.now();
+    const id = window.setInterval(() => {
+      const now = performance.now();
+      if (Math.abs(scrollState.y - y) > 2) { y = scrollState.y; still = now; }
+      const have = new Set(LATE.slice(0, late).map((i) => STAGE_PARTS[i].w));
+      const isLate = (w: WorldId) => LATE.some((i) => STAGE_PARTS[i].w === w);
+      const ci = CHAPTERS.indexOf(director.chapter);
+      const next = WORLD_OF[CHAPTERS[Math.min(CHAPTERS.length - 1, ci + 1)]];
+      const urgent = (isLate(director.world) && !have.has(director.world)) || (director.r > 0.45 && isLate(next) && !have.has(next));
+      const calm = (introState.done || now - t0 > 9000) && now - still > 320 && now - t0 > 1200;
+      if (urgent || calm) setLate((n) => n + 1);
+    }, 160);
+    return () => clearInterval(id);
+  }, [live, late]);
   // never below the screen's own pixel grid (1.0): a soft picture reads as a fault, a slightly lower frame rate does not
   const minDpr = tier.min;
   const lite = (tier.integrated || DBG.has('fxaa')) && !DBG.has('smaa');
@@ -341,8 +379,12 @@ export default function Stage() {
         <Suspense fallback={null}>
           {/* the worlds are built one after another, a frame apart, so the loader keeps moving between them
               (built in one go they hold the page still for the whole build, which shows on phones) */}
-          {STAGE_PARTS.slice(0, built).map((P, i) => <P key={i} />)}
-          {built >= STAGE_PARTS.length && <Warmup onShow={onShow} />}
+          {STAGE_PARTS.map((p, i) => {
+            const e = EARLY.indexOf(i), l = LATE.indexOf(i);
+            return (e >= 0 ? e < built : l < late) ? <p.C key={i} /> : null;
+          })}
+          {built >= EARLY.length && <Warmup onShow={onShow} worlds={EARLY.map((i) => STAGE_PARTS[i].w).filter(Boolean) as WorldId[]} />}
+          {late > 0 && <LateCompile key={late} />}
         </Suspense>
         {!DBG.has('nopost') && (
           <EffectComposer multisampling={0} enableNormalPass={false}>
