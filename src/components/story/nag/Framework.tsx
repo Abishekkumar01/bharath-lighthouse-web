@@ -1,7 +1,7 @@
 'use client';
 import { useRef } from 'react';
 import { Scene, Tag } from './Scene';
-import { cham, draw, els, el, fade, seg, setStage, smooth, stageOf, useScrub, useVisible } from './driver';
+import { camera, cham, draw, els, el, fade, seg, setP, setStage, smooth, stageOf, useScrub, useVisible, type Box, type Shot } from './driver';
 
 /* 02 · The framework: the same systems, untouched, in a row. An intelligence layer
    settles above them, wires down to each one (connect), a sovereign boundary closes
@@ -20,6 +20,10 @@ const GLYPH = [
   'M-5 -7 H2 L6 -3 V7 H-5 Z M-2 -1 H3 M-2 2 H3',
   'M-7 6 H7 M-5 6 V1 M-1 6 V-3 M3 6 V-6',
 ];
+const CUTS = [0.3, 0.5, 0.7];
+const FULL: Box = [0, 0, 800, 540];
+/* phones: in on the layer as it lands, along the row as each system is wired, back along the boundary, then up to what officers receive */
+const SHOTS: Shot[] = [[FULL, [0, 150, 470, 400]], [[0, 150, 470, 400], [330, 150, 470, 400]], [[330, 116, 470, 424], [0, 116, 470, 424]], [[50, 6, 480, 410], [270, 6, 480, 410]]];
 const LAYER_X = X0 - 8, LAYER_W = 800 - 2 * (X0 - 8);
 
 export default function Framework() {
@@ -28,8 +32,9 @@ export default function Framework() {
 
   useScrub(ref, (p, t) => {
     const root = ref.current; if (!root) return;
-    root.style.setProperty('--p', p.toFixed(4));
-    const st = stageOf(p, [0.3, 0.5, 0.7]);
+    setP(root, p);
+    const st = stageOf(p, CUTS);
+    camera(root, p, t, FULL, CUTS, SHOTS);
     setStage(root, st);
 
     // systems are already there (they rise in as the scene arrives); the layer descends and settles

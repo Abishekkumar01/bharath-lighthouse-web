@@ -58,7 +58,6 @@ export default function StoryPin({ id, n, eyebrow, title, intro, steps, children
     }
     for (const b of [s.bars[step], s.mbars[step]]) if (b) b.style.transform = `scaleX(${lp.toFixed(3)})`;
     s.rail?.style.setProperty('transform', `scaleY(${p.toFixed(4)})`);
-    s.stage?.style.setProperty('--lp', lp.toFixed(3));
 
     // phones: the diagram's camera follows the part being explained
     if (s.svg) {

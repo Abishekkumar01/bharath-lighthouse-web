@@ -1,5 +1,6 @@
 import Link from 'next/link';
 
+import { RailMeter } from '../platform/PhoneRail';
 /* 06 · Use cases, where officers feel it first: four compact cards (icon, title, one short paragraph),
    four across on a desktop, so the section reads at a glance instead of filling two screens. */
 
@@ -14,7 +15,7 @@ export default function UseCases() {
   return (
     <div className="nag-uc">
       <p className="hud nag-uc-k"><span className="hud-ink">Use cases</span> · where officers feel it first</p>
-      <div className="nag-uc-grid">
+      <div className="nag-uc-grid px-rail">
         {ITEMS.map((u, k) => (
           <Link key={u.t} href="/platform/document-intelligence" className="nag-uc-card group" style={{ ['--i' as string]: k }}>
             <span className="nag-uc-ic" aria-hidden><svg viewBox="0 0 24 24"><path d={u.i} /></svg></span>
@@ -24,6 +25,7 @@ export default function UseCases() {
           </Link>
         ))}
       </div>
+      <RailMeter />
     </div>
   );
 }

@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { audio } from '@/lib/audio';
+import { RailMeter } from './PhoneRail';
 
 /* Product-page parts for the Platform pages: proof strip, numbered capabilities, a comparison
    with the usual way, engagement plans and buyer questions. Each one wires itself up as it
@@ -45,7 +46,8 @@ export type Capability = { title: string; body: string; outcome: string };
 export function Capabilities({ items }: { items: Capability[] }) {
   const [ref, seen] = useIn<HTMLOListElement>(0.12);
   return (
-    <ol ref={ref} className="pt-caps" data-in={seen ? '1' : '0'}>
+    <>
+    <ol ref={ref} className="pt-caps px-rail" data-in={seen ? '1' : '0'}>
       {items.map((c, i) => (
         <li key={c.title} className="pt-cap" style={{ ['--i' as string]: i, ['--dx' as string]: i % 3 === 0 ? '-48px' : i % 3 === 2 ? '48px' : '0px' }} onMouseEnter={() => audio.hover()}>
           <span className="pt-cap-trace" aria-hidden />
@@ -57,6 +59,8 @@ export function Capabilities({ items }: { items: Capability[] }) {
         </li>
       ))}
     </ol>
+    <RailMeter />
+    </>
   );
 }
 
@@ -102,7 +106,7 @@ export function Tiers({ items, note }: { items: Tier[]; note?: string }) {
   return (
     <div ref={ref} className="pt-tiers" data-in={seen ? '1' : '0'}>
       <span className="pt-tiers-wire" aria-hidden><b /></span>
-      <div className="pt-tiers-grid">
+      <div className="pt-tiers-grid px-rail">
         {items.map((t, i) => (
           <article key={t.name} className="pt-tier" style={{ ['--i' as string]: i }} onMouseEnter={() => audio.hover()}>
             <span className="pt-node pt-tier-node" aria-hidden />
@@ -113,6 +117,7 @@ export function Tiers({ items, note }: { items: Tier[]; note?: string }) {
           </article>
         ))}
       </div>
+      <RailMeter />
       {note && <p className="hud pt-tiers-note">{note}</p>}
     </div>
   );

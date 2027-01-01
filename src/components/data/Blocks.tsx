@@ -2,6 +2,7 @@ import Link from 'next/link';
 import type { CSSProperties, ReactNode } from 'react';
 import { Live, Reveal } from '@/components/page/Motion';
 import { CONTACT } from '@/content/site';
+import { RailMeter } from '@/components/story/platform/PhoneRail';
 
 /* Section blocks for the data product pages: every block is part of a
    circuit (a spine, a wire, a node), never a loose box. */
@@ -128,7 +129,8 @@ function Art({ kind }: { kind: PathArt }) {
 
 export function Spine({ items }: { items: { tag: string; title: string; body: string; art?: PathArt }[] }) {
   return (
-    <ol className="dt-pw">
+    <>
+    <ol className="dt-pw px-rail">
       {items.map((it, i) => (
         <Live as="li" key={it.title} reveal={false} progress={[0.885 - i * 0.034, 0.75 - i * 0.034]} className="dt-pw-st" style={v({ '--i': i })}>
           <svg viewBox="0 0 300 170" className="dt-pw-svg" aria-hidden>
@@ -143,6 +145,8 @@ export function Spine({ items }: { items: { tag: string; title: string; body: st
         </Live>
       ))}
     </ol>
+    <RailMeter />
+    </>
   );
 }
 
@@ -195,7 +199,8 @@ function Cluster({ n }: { n: number }) {
 }
 export function Tiers({ items }: { items: { k: string; title: string; body: string; parts: string[]; nodes: number }[] }) {
   return (
-    <Live reveal={false} progress={[0.9, 0.4]} className="dt-tiers relative grid gap-px border border-[var(--line)] bg-[var(--line)] lg:grid-cols-3">
+    <>
+    <Live reveal={false} progress={[0.9, 0.4]} className="dt-tiers px-rail relative grid gap-px border border-[var(--line)] bg-[var(--line)] lg:grid-cols-3">
       <span className="dt-tiers-wire" aria-hidden><i /></span>
       {items.map((t, i) => (
         <Reveal key={t.k} delay={i * 110} className="dt-tier card">
@@ -213,6 +218,8 @@ export function Tiers({ items }: { items: { k: string; title: string; body: stri
         </Reveal>
       ))}
     </Live>
+    <RailMeter />
+    </>
   );
 }
 

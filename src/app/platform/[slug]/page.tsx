@@ -12,6 +12,7 @@ import SovereignBoundary from '@/components/story/platform/SovereignBoundary';
 import DocumentFlow from '@/components/story/platform/DocumentFlow';
 import { Capabilities, Compare, Faq, ProofStrip, Tiers } from '@/components/story/platform/Template';
 import { Records3D, Vault3D } from '@/components/scene3d';
+import { PhoneRail } from '@/components/story/platform/PhoneRail';
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -27,7 +28,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 function BlockView({ b }: { b: Block }) {
   switch (b.kind) {
-    case 'cards': return <Cards cols={b.cols} items={b.items} />;
+    case 'cards': return <div className="px-rail-wrap"><PhoneRail><Cards cols={b.cols} items={b.items} /></PhoneRail></div>;
     case 'steps': return <Steps items={b.items} />;
     case 'feature': return <Feature image={b.image} alt={b.alt} eyebrow={b.eyebrow} title={b.title} flip={b.flip}>{b.paras.map((t) => <p key={t}>{t}</p>)}</Feature>;
     case 'stats': return <div><Stats items={b.items} />{b.note && <Note>{b.note}</Note>}</div>;
@@ -90,7 +91,7 @@ function ProductBody({ page, plus }: { page: ContentPage; plus: PlatformPlus }) 
   let n = 0;
   const parts = plus.order.map((id) => {
     if (id === plus.story.id && story) return <div key={id}>{story()}</div>;
-    if (id === 'why' && plus.why) { n++; return <Section key={id} id="why" n={String(n).padStart(2, '0')} tone="light" eyebrow={plus.why.eyebrow} title={plus.why.title} intro={plus.why.intro}><Cards cols={4} items={plus.why.items} /></Section>; }
+    if (id === 'why' && plus.why) { n++; return <Section key={id} id="why" n={String(n).padStart(2, '0')} tone="light" eyebrow={plus.why.eyebrow} title={plus.why.title} intro={plus.why.intro}><PhoneRail><Cards cols={4} items={plus.why.items} /></PhoneRail></Section>; }
     if (id === 'capabilities') { n++; const c = plus.capabilities; return <Section key={id} id={id} n={String(n).padStart(2, '0')} eyebrow={c.eyebrow} title={c.title} intro={c.intro}><Capabilities items={c.items} /></Section>; }
     // the Voice AI page draws its comparison and its languages as its own parts
     if (id === 'compare' && page.slug === 'voice-ai') { n++; const c = plus.compare; return <Section key={id} id={id} n={String(n).padStart(2, '0')} eyebrow={c.eyebrow} title={c.title} intro={c.intro}><VoiceCompare ours={c.ours} usual={c.usual} rows={c.rows} /></Section>; }

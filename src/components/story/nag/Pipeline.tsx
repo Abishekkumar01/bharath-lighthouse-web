@@ -1,7 +1,7 @@
 'use client';
 import { useRef } from 'react';
 import { Scene, Tag } from './Scene';
-import { cham, els, el, fade, seg, setStage, smooth, stageOf, useScrub, r2 } from './driver';
+import { camera, cham, els, el, fade, pathLut, seg, setP, setStage, smooth, stageOf, useScrub, r2, type Box, type Lut, type Shot } from './driver';
 
 /* 03 · Four repeatable steps, as one living pipeline. Department records flow in raw
    and scattered, come out refined and in order, settle into one trusted source,
@@ -18,7 +18,11 @@ const CHIPS = [{ k: 'Acts', dx: -78, dy: 46 }, { k: 'Hierarchy', dx: 0, dy: 48 }
 const LEAVES = [{ k: 'Ask data', dx: -110, dy: -50 }, { k: 'Documents', dx: 100, dy: -50 }, { k: 'Officer briefs', dx: -110, dy: 50 }, { k: 'Predictive', dx: 80, dy: 50 }];
 const N = 20;
 
-type Geo = { L: number; f: number[] };
+type Geo = { lut: Lut; f: number[] };
+const CUTS = [0.04, 0.36, 0.56, 0.76];
+const FULL: Box = [0, 0, 800, 540];
+/* phones: the whole line first, then along the top row (raw, refined, trusted), then each of the three stops below */
+const SHOTS: Shot[] = [FULL, [[-44, 14, 440, 370], [372, 14, 440, 370]], [392, 150, 410, 370], [176, 226, 420, 350], [0, 226, 420, 350]];
 
 export default function Pipeline() {
   const ref = useRef<HTMLElement>(null);
@@ -29,13 +33,13 @@ export default function Pipeline() {
     const path = el<SVGPathElement>(root, '[data-main]'); if (!path) return;
     if (!geo.current) {
       // where each node sits along the path, found once
-      const L = path.getTotalLength();
-      const f = NODES.map((n) => { let best = 0, bd = 1e9; for (let s = 0; s <= 600; s++) { const q = path.getPointAtLength((s / 600) * L); const d = (q.x - n.x) ** 2 + (q.y - n.y) ** 2; if (d < bd) { bd = d; best = s / 600; } } return best; });
-      geo.current = { L, f };
+      const lut = pathLut(path, 600);
+      geo.current = { lut, f: NODES.map((n) => lut.near(n.x, n.y)) };
     }
-    const { L, f } = geo.current;
-    root.style.setProperty('--p', p.toFixed(4));
-    setStage(root, stageOf(p, [0.04, 0.36, 0.56, 0.76]));
+    const { lut, f } = geo.current;
+    camera(root, p, t, FULL, CUTS, SHOTS);
+    setP(root, p);
+    setStage(root, stageOf(p, CUTS));
 
     // how far the signal has travelled
     const reach =
@@ -44,7 +48,7 @@ export default function Pipeline() {
       p < 0.76 ? f[4] + (f[5] - f[4]) * smooth(seg(p, 0.56, 0.72)) :
       f[5] + (f[6] - f[5]) * smooth(seg(p, 0.76, 0.92));
     path.style.strokeDashoffset = String(1 - reach);
-    const hp = path.getPointAtLength(reach * L);
+    const hp = lut.at(reach);
     const head = el<SVGGElement>(root, '[data-head]');
     if (head) { head.setAttribute('transform', `translate(${hp.x.toFixed(1)} ${hp.y.toFixed(1)})`); head.style.opacity = reach > 0.002 && reach < f[6] - 0.002 ? '1' : '0'; }
 
@@ -58,7 +62,7 @@ export default function Pipeline() {
     // records in motion: scattered before refining, in step after
     els<SVGCircleElement>(root, '[data-rec]').forEach((c, i) => {
       const u = ((t * 0.045 + i / N) % 1) * reach;
-      const q = path.getPointAtLength(u * L);
+      const q = lut.at(u);
       const messy = u < f[2] ? 1 - seg(u, f[2] - 0.05, f[2]) : 0;
       const j = Math.sin(t * 2.1 + i * 7.3) * 9 * messy;
       c.setAttribute('cx', q.x.toFixed(1)); c.setAttribute('cy', (q.y + j).toFixed(1));
@@ -134,7 +138,7 @@ export default function Pipeline() {
           <path d={cham(0, 0, 150, 112, 10)} className="nag-panel nag-panel-ice" />
           <line x1={10} y1={22} x2={140} y2={22} className="nag-wire-thin" />
           <circle cx={18} cy={12} r={2.5} className="nag-hub-dot" />
-          <Tag x={28} y={16} className="nag-t-xs nag-t-ice">Officer workspace</Tag>
+          <Tag x={28} y={16} className="nag-t-xs nag-t-ice nag-ws-tag">Officer workspace</Tag>
           {[0, 1, 2, 3].map((r) => <rect key={r} data-row x={12} y={34 + r * 17} width={[110, 84, 120, 66][r]} height={7} className="nag-cell" style={{ opacity: 0 }} />)}
           <Tag x={75} y={140} anchor="middle" className="nag-t-ink">One login</Tag>
           <Tag x={75} y={155} anchor="middle" className="nag-t-dim nag-t-xs">scoped by role</Tag>

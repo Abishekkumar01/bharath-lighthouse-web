@@ -1,7 +1,7 @@
 'use client';
 import { useRef } from 'react';
 import { Scene, Tag } from './Scene';
-import { cham, draw, els, el, fade, seg, setStage, smooth, stageOf, useScrub, useVisible } from './driver';
+import { camera, cham, draw, els, el, fade, pathLut, seg, setP, setStage, smooth, stageOf, useScrub, useVisible, type Box, type Lut, type Shot } from './driver';
 
 /* 06 · AI assists. Officers decide. One question makes the whole journey:
    the officer asks, access is checked, the department's own sources are gathered,
@@ -22,30 +22,34 @@ const CARD = ['Question', 'Access verified', 'Question + 3 sources', 'Draft · 3
 // p at which the card is at each stop, and when it leaves
 const AT = [0.08, 0.2, 0.34, 0.48, 0.62];
 const GO = [0.12, 0.27, 0.41, 0.55];
+const CUTS = [0.05, 0.2, 0.34, 0.48, 0.62, 0.8];
+const FULL: Box = [0, 0, 800, 560];
+/* phones: the view follows the question from stop to stop, then down to the officer's review and across to the audit trail */
+const SHOTS: Shot[] = [FULL, [-40, 6, 430, 340], [56, 6, 430, 340], [232, 6, 430, 340], [410, 6, 430, 340], [70, 256, 460, 320], [376, 262, 430, 290]];
 
 export default function Trust() {
   const ref = useRef<HTMLElement>(null);
-  const geo = useRef<{ L: number; f: number[] } | null>(null);
+  const geo = useRef<{ lut: Lut; f: number[] } | null>(null);
   useVisible(ref);
 
   useScrub(ref, (p, t) => {
     const root = ref.current; if (!root) return;
     const path = el<SVGPathElement>(root, '[data-route]'); if (!path) return;
     if (!geo.current) {
-      const L = path.getTotalLength();
-      const f = STOPS.map((n) => { let best = 0, bd = 1e9; for (let s = 0; s <= 500; s++) { const q = path.getPointAtLength((s / 500) * L); const d = (q.x - n.x) ** 2 + (q.y - n.y) ** 2; if (d < bd) { bd = d; best = s / 500; } } return best; });
-      geo.current = { L, f };
+      const lut = pathLut(path, 500);
+      geo.current = { lut, f: STOPS.map((n) => lut.near(n.x, n.y)) };
     }
-    const { L, f } = geo.current;
-    root.style.setProperty('--p', p.toFixed(4));
-    const st = stageOf(p, [0.05, 0.2, 0.34, 0.48, 0.62, 0.8]);
+    const { lut, f } = geo.current;
+    camera(root, p, t, FULL, CUTS, SHOTS);
+    setP(root, p);
+    const st = stageOf(p, CUTS);
     setStage(root, st);
 
     // where the card is on its journey
     let u = 0;
     for (let i = 0; i < GO.length; i++) if (p >= GO[i]) u = f[i] + (f[i + 1] - f[i]) * smooth(seg(p, GO[i], AT[i + 1]));
     path.style.strokeDashoffset = String(1 - u);
-    const q = path.getPointAtLength(u * L);
+    const q = lut.at(u);
     const card = el<SVGGElement>(root, '[data-card]');
     if (card) {
       const k = seg(p, 0.05, 0.09);

@@ -1,7 +1,7 @@
 'use client';
 import { useRef } from 'react';
 import { Scene, Tag } from './Scene';
-import { cham, draw, els, el, fade, seg, setStage, smooth, stageOf, useScrub } from './driver';
+import { camera, cham, isPhone, draw, els, el, fade, pathLut, seg, setP, setStage, smooth, stageOf, useScrub, type Box, type Lut, type Shot } from './driver';
 
 /* 07 · Rollout as a road: Institutionalise, then Demonstrate on three to five
    high-impact use cases (seven steps ticked off along the way), then Scale, where
@@ -10,37 +10,44 @@ import { cham, draw, els, el, fade, seg, setStage, smooth, stageOf, useScrub } f
 const ROAD = 'M 40 458 C 110 458, 128 382, 190 382 C 300 382, 366 262, 470 262 C 560 262, 584 162, 642 162';
 const MS = [{ x: 190, y: 382 }, { x: 470, y: 262 }, { x: 642, y: 162 }];
 const BR = [70, 118, 166, 214, 262];
+const CUTS = [0.05, 0.3, 0.66];
+const FULL: Box = [0, 0, 800, 520];
+/* phones: each phase's stretch of road with its card; the second travels along the seven steps */
+const SHOTS: Shot[] = [FULL, [-10, 196, 410, 310], [[-10, 196, 410, 310], [296, 208, 432, 322]], [376, 6, 440, 310]];
 const DEMO = ['Discover', 'Master the data', 'Build the single source of truth', 'Annotate', 'Integrate', 'Deliver', 'Measure'];
 
 export default function Rollout() {
   const ref = useRef<HTMLElement>(null);
-  const geo = useRef<{ L: number; f: number[] } | null>(null);
+  const geo = useRef<{ lut: Lut; f: number[] } | null>(null);
 
   useScrub(ref, (p, t) => {
     const root = ref.current; if (!root) return;
     const path = el<SVGPathElement>(root, '[data-road]'); if (!path) return;
     if (!geo.current) {
-      const L = path.getTotalLength();
-      const f = MS.map((n) => { let best = 0, bd = 1e9; for (let s = 0; s <= 500; s++) { const q = path.getPointAtLength((s / 500) * L); const d = (q.x - n.x) ** 2 + (q.y - n.y) ** 2; if (d < bd) { bd = d; best = s / 500; } } return best; });
-      geo.current = { L, f };
+      const lut = pathLut(path, 500);
+      const f = MS.map((n) => lut.near(n.x, n.y));
+      geo.current = { lut, f };
       // place the seven demonstration ticks along the road, evenly between milestones 1 and 2
       els<SVGGElement>(root, '[data-tk]').forEach((g, i) => {
-        const q = path.getPointAtLength((f[0] + ((i + 1) / 8) * (f[1] - f[0])) * L);
+        const q = lut.at(f[0] + ((i + 1) / 8) * (f[1] - f[0]));
         g.setAttribute('transform', `translate(${q.x.toFixed(1)} ${q.y.toFixed(1)})`);
       });
     }
-    const { L, f } = geo.current;
-    root.style.setProperty('--p', p.toFixed(4));
-    setStage(root, stageOf(p, [0.05, 0.3, 0.66]));
+    const { lut, f } = geo.current;
+    setP(root, p);
+    setStage(root, stageOf(p, CUTS));
+    camera(root, p, t, FULL, CUTS, SHOTS);
 
     const reach = p < 0.3 ? f[0] * smooth(seg(p, 0.05, 0.28)) : p < 0.66 ? f[0] + (f[1] - f[0]) * seg(p, 0.3, 0.62) : f[1] + (1 - f[1]) * smooth(seg(p, 0.66, 0.8));
     path.style.strokeDashoffset = String(1 - reach);
-    const hp = path.getPointAtLength(reach * L);
+    const hp = lut.at(reach);
     const head = el<SVGGElement>(root, '[data-head]');
     if (head) { head.setAttribute('transform', `translate(${hp.x.toFixed(1)} ${hp.y.toFixed(1)})`); head.style.opacity = reach > 0.003 && reach < 0.997 ? '1' : '0'; }
 
     els(root, '[data-ms]').forEach((g, i) => { fade(g, 0.25 + 0.75 * seg(reach, f[i] - 0.02, f[i])); (g as SVGGElement).dataset.on = reach >= f[i] - 0.002 ? '1' : '0'; });
-    els(root, '[data-card]').forEach((g, i) => fade(g, seg(reach, f[i] - 0.03, f[i] + 0.01)));
+    // phones follow the seven steps in close-up, so their checklist is on show from the start of the phase, not only at its end
+    const early = isPhone() ? seg(p, 0.34, 0.4) : 0;
+    els(root, '[data-card]').forEach((g, i) => fade(g, Math.max(i === 1 ? early : 0, seg(reach, f[i] - 0.03, f[i] + 0.01))));
 
     // the seven demonstration steps tick off along the road between the first two milestones
     els<SVGGElement>(root, '[data-tk]').forEach((g, i) => {
@@ -108,7 +115,7 @@ export default function Rollout() {
           <path d={cham(40, 224, 262, 112, 12)} className="nag-panel" />
           <Tag x={58} y={250} className="nag-t-xs nag-t-ice">Phase 01</Tag>
           <Tag x={58} y={270} className="nag-t-ink">Institutionalise</Tag>
-          {['Programme', 'Centre of Excellence', 'State standards'].map((c, i) => <g key={c}><circle cx={62} cy={292 + i * 15 - 3} r={2} className="nag-hub-dot" /><Tag x={72} y={292 + i * 15} className="nag-t-xs nag-t-dim">{c}</Tag></g>)}
+          {['Programme', 'Centre of Excellence', 'State standards'].map((c, i) => <g key={c}><circle cx={62} cy={292 + i * 15 - 3} r={2} className="nag-hub-dot" /><Tag x={72} y={292 + i * 15} className="nag-t-xs nag-t-dim nag-keep">{c}</Tag></g>)}
         </g>
         <g data-card style={{ opacity: 0 }}>
           <line x1={470} y1={280} x2={470} y2={300} className="nag-wire-thin" />

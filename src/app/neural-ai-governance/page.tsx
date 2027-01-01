@@ -16,6 +16,7 @@ import Faq from '@/components/story/nag/Faq';
 import Cta from '@/components/story/nag/Cta';
 import UseCases from '@/components/story/nag/UseCases';
 import { GovStack3D } from '@/components/scene3d';
+import { PhoneRail } from '@/components/story/platform/PhoneRail';
 
 export const metadata: Metadata = {
   title: 'Neural AI Governance',
@@ -61,14 +62,16 @@ export default function Page() {
 
         <Section tone="light" eyebrow="What the layer brings" title="Six principles, built in" tight
           intro="Public AI services are not appropriate for sensitive government work. These six principles are why the layer is built differently.">
-          <Cards cols={3} items={[
-            { title: 'Sovereign & secure', body: 'Hosted only in government-approved, India-based environments. No data leaves the sovereign boundary.' },
-            { title: 'Department-specific AI', body: 'Functional models built for each department, not one generic model for everything.' },
-            { title: 'Institutional memory', body: 'Acts, rules, policies, files, past decisions and legacy knowledge, kept with the department.' },
-            { title: 'Hierarchy intelligence', body: 'Roles, delegated powers, approvals and workflows are part of how the model reasons.' },
-            { title: 'Intelligent governance', body: 'Retrieval, drafting, insight and compliance support inside the officer’s daily work.' },
-            { title: 'Built to interoperate', body: 'Common APIs and data standards, so the State is ready for future digital public infrastructure.' },
-          ]} />
+          <PhoneRail>
+            <Cards cols={3} items={[
+              { title: 'Sovereign & secure', body: 'Hosted only in government-approved, India-based environments. No data leaves the sovereign boundary.' },
+              { title: 'Department-specific AI', body: 'Functional models built for each department, not one generic model for everything.' },
+              { title: 'Institutional memory', body: 'Acts, rules, policies, files, past decisions and legacy knowledge, kept with the department.' },
+              { title: 'Hierarchy intelligence', body: 'Roles, delegated powers, approvals and workflows are part of how the model reasons.' },
+              { title: 'Intelligent governance', body: 'Retrieval, drafting, insight and compliance support inside the officer’s daily work.' },
+              { title: 'Built to interoperate', body: 'Common APIs and data standards, so the State is ready for future digital public infrastructure.' },
+            ]} />
+          </PhoneRail>
         </Section>
 
         <Pipeline />

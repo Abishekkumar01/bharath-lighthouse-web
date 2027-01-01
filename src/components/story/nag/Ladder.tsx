@@ -1,6 +1,7 @@
 'use client';
 import { useRef } from 'react';
 import { useScrub, els } from './driver';
+import { RailMeter } from '../platform/PhoneRail';
 
 /* The engagement ladder: programme setup → first 3–5 use cases → department scale → State.
    Source: the State deck's rollout phases, proposed government actions and State Intelligence Brain slide. */
@@ -22,7 +23,8 @@ export default function Ladder() {
   }, { mode: 'enter' });
 
   return (
-    <div ref={ref} className="nag-lad">
+    <>
+    <div ref={ref} className="nag-lad px-rail">
       {RUNGS.map((r, i) => (
         <div key={r.k} className="nag-rung" data-rung data-on="0" style={{ ['--i' as string]: i }}>
           <span className="nag-rung-rail" aria-hidden><i /></span>
@@ -34,5 +36,7 @@ export default function Ladder() {
         </div>
       ))}
     </div>
+    <RailMeter />
+    </>
   );
 }

@@ -1,7 +1,7 @@
 'use client';
 import { useRef } from 'react';
 import { Scene } from './Scene';
-import { setStage, stageOf, useScrub } from './driver';
+import { setP, setStage, stageOf, useScrub } from './driver';
 import { Islands3D } from '@/components/scene3d';
 
 /* 07 · From one department to every department, in 3D. One department island lights
@@ -15,7 +15,7 @@ export default function Spread() {
 
   useScrub(ref, (p) => {
     const root = ref.current; if (!root) return;
-    root.style.setProperty('--p', p.toFixed(4));
+    setP(root, p);
     setStage(root, stageOf(p, [0.04, 0.2, 0.6, 0.8]));
   });
 

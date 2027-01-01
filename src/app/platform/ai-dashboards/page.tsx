@@ -4,6 +4,7 @@ import DataHero from '@/components/data/Hero';
 import DashVisual from '@/components/data/DashVisual';
 import { DashRoom3D } from '@/components/scene3d';
 import StoryPin from '@/components/data/StoryPin';
+import { PhoneRail } from '@/components/story/platform/PhoneRail';
 import Faq from '@/components/data/Faq';
 import { Compare, DataCta, Neighbours, Spine, Tiers } from '@/components/data/Blocks';
 
@@ -35,12 +36,14 @@ export default function Page() {
       ]} />
 
       <Section tight>
-        <Stats items={[
-          { v: '25–40%', l: 'Better decision accuracy, through context', tag: 'Programme target' },
-          { v: '30–50%', l: 'Faster preparation of notes and reports', tag: 'Programme target' },
-          { v: '7', l: 'Department domains in the State roll-up', tag: 'Framework' },
-          { v: '8', l: 'Kinds of State-level insight for leadership', tag: 'Framework' },
-        ]} />
+        <div className="dt-stats-ph">
+          <Stats items={[
+            { v: '25–40%', l: 'Better decision accuracy, through context', tag: 'Programme target' },
+            { v: '30–50%', l: 'Faster preparation of notes and reports', tag: 'Programme target' },
+            { v: '7', l: 'Department domains in the State roll-up', tag: 'Framework' },
+            { v: '8', l: 'Kinds of State-level insight for leadership', tag: 'Framework' },
+          ]} />
+        </div>
         <Note>Percentages are programme targets, not measured results. Domains and insight types are defined in the Neural AI Governance framework.</Note>
       </Section>
 
@@ -70,14 +73,16 @@ export default function Page() {
       </StoryPin>
 
       <Section id="capabilities" n="03" tone="light" eyebrow="Capabilities" title="Every number comes with its reason">
-        <Cards cols={3} items={[
-          { title: 'Plain-language notes', body: <>Every important change carries a short written explanation, linked to its source records. {out('Know why it moved.')}</> },
-          { title: 'Early warnings', body: <>Risks, anomalies and trends are flagged as they emerge, with the places they affect. {out('Act before problems grow.')}</> },
-          { title: 'Ask the dashboard', body: <>Open any number and ask a follow-up question in plain language, powered by NL to SQL. {out('Every tile is a starting point.')}</> },
-          { title: 'Follow-ups built in', body: <>Turn an insight into an assigned action with an owner, and track it to closure. {out('Insight becomes action.')}</> },
-          { title: 'The right view for each', body: <>Officers see their own jurisdiction; leaders see the roll-up, all from one system. {out('One system, scoped by role.')}</> },
-          { title: 'State roll-up', body: <>Department views join into cross-department analysis, programme monitoring and resource planning. {out('One view of the State.')}</> },
-        ]} />
+        <PhoneRail>
+          <Cards cols={3} items={[
+            { title: 'Plain-language notes', body: <>Every important change carries a short written explanation, linked to its source records. {out('Know why it moved.')}</> },
+            { title: 'Early warnings', body: <>Risks, anomalies and trends are flagged as they emerge, with the places they affect. {out('Act before problems grow.')}</> },
+            { title: 'Ask the dashboard', body: <>Open any number and ask a follow-up question in plain language, powered by NL to SQL. {out('Every tile is a starting point.')}</> },
+            { title: 'Follow-ups built in', body: <>Turn an insight into an assigned action with an owner, and track it to closure. {out('Insight becomes action.')}</> },
+            { title: 'The right view for each', body: <>Officers see their own jurisdiction; leaders see the roll-up, all from one system. {out('One system, scoped by role.')}</> },
+            { title: 'State roll-up', body: <>Department views join into cross-department analysis, programme monitoring and resource planning. {out('One view of the State.')}</> },
+          ]} />
+        </PhoneRail>
       </Section>
 
       <Section id="compare" n="04" eyebrow="Compared" title="AI Dashboards vs the usual way"

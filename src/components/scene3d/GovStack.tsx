@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import {
   AdditiveBlending, BoxGeometry, BufferGeometry, Color, CylinderGeometry, EdgesGeometry, Float32BufferAttribute, Group, InstancedMesh,
@@ -24,6 +24,9 @@ const HERO_TIERS = ['Acts, rules and records', 'The department’s own models', 
 const HERO_EXTRA = ['Sovereign boundary, in India', 'Records in', 'An answer, with its sources'];
 const TOKENS = 5, T_LEN = 8.5;
 const STAGES = [0.05, 0.18, 0.31, 0.44, 0.57, 0.72];
+/* pinned chapter on a phone: the stack centred in its box (module constants: Rig keeps them by reference) */
+const PIN_POS_S: [number, number, number] = [5.8, 3.8, 7.2];
+const PIN_TGT_S: [number, number, number] = [0, 0.12, 0];
 
 type Part = { layer: number; x: number; z: number; sx: number; sy: number; sz: number; lit?: boolean; kind: 'box' | 'cyl' };
 function buildParts(): Part[] {
@@ -98,6 +101,9 @@ function Stack({ mode }: { mode: Mode }) {
     return { slabs, boxes, cyls, lits, boxMesh, cylMesh, litMesh, ring, bound, shell, band, col, dot, halo, pool, tokens, tokenHalos, trail };
   }, [parts]);
 
+  // per-frame scratch, allocated once: the loop below creates no arrays or objects, so the garbage collector never has to pause a scroll
+  const tok = useMemo(() => Array.from({ length: TOKENS }, () => ({ x: 0, y: 0, z: 0, o: 0, stage: 0, land: 0 })), []);
+  const ks = useMemo(() => new Float32Array(LAYERS.length), []);
   const o = useMemo(() => new Object3D(), []);
   const c = useMemo(() => new Color(), []);
   const v = useMemo(() => new Vector3(), []);
@@ -119,7 +125,7 @@ function Stack({ mode }: { mode: Mode }) {
       spread = 1 + smooth(drive.p) * 0.55 + Math.sin(t * 0.6) * 0.025;
       wave = (t * 0.22) % 1.6;
     }
-    let stage = -1; STAGES.forEach((s, i) => { if (a >= s) stage = i; });
+    let stage = -1; for (let i = 0; i < STAGES.length; i++) if (a >= STAGES[i]) stage = i;
     const bnd = smooth(seg(a, 0.72, 0.86));
     const q = mode === 'hero' ? 0 : seg(a, 0.86, 0.9);
     // the question goes down then up again, ~6 s per round trip
@@ -131,8 +137,8 @@ function Stack({ mode }: { mode: Mode }) {
     const flowOn = mode === 'hero' ? smooth(seg(a, 0.9, 1)) : 0;
     const TX = 0.42, TZ = 0.66;
     const tierTop = (b: number) => (b - 2) * S * spread + H / 2 + 0.07;
-    const tok: { x: number; y: number; z: number; o: number; stage: number; land: number }[] = [];
-    if (flowOn > 0) for (let i = 0; i < TOKENS; i++) {
+    const nTok = flowOn > 0 ? TOKENS : 0;
+    for (let i = 0; i < nTok; i++) {
       const u = (((t + i * (T_LEN / TOKENS)) % T_LEN) + T_LEN) % T_LEN / T_LEN;
       const climb = Math.min(1, u / 0.78);
       const k5 = climb * 5, st = Math.min(4, Math.floor(k5)), f = k5 - st;
@@ -142,24 +148,28 @@ function Stack({ mode }: { mode: Mode }) {
       let y = y0 + (tierTop(st) - y0) * rise;
       let x = TX, z = TZ, land = 0;
       if (u >= 0.78) { land = smooth(clamp((u - 0.78) / 0.12)); y = tierTop(4) + 0.02 + land * 0.035; x = TX * (1 - land); z = TZ + (0.02 - TZ) * land; }
-      const o = flowOn * clamp(u / 0.04) * (1 - clamp((u - 0.93) / 0.07));
-      tok.push({ x, y, z, o, stage: u >= 0.78 ? 5 : st + (rise > 0.98 ? 1 : 0) - 1, land });
+      const tk = tok[i];
+      tk.x = x; tk.y = y; tk.z = z; tk.land = land;
+      tk.o = flowOn * clamp(u / 0.04) * (1 - clamp((u - 0.93) / 0.07));
+      tk.stage = u >= 0.78 ? 5 : st + (rise > 0.98 ? 1 : 0) - 1;
     }
 
-    const ks: number[] = [];
-    r.slabs.forEach((s, b) => {
-      const k = smooth(seg(a, 0.05 + b * 0.13, 0.14 + b * 0.13)); ks.push(k);
+    for (let b = 0; b < r.slabs.length; b++) {
+      const s = r.slabs[b];
+      const k = smooth(seg(a, 0.05 + b * 0.13, 0.14 + b * 0.13)); ks[b] = k;
       const y = (b - 2) * S * spread;
       s.g.position.set(0, y + (1 - k) * 0.9, 0);
       s.g.rotation.y = (1 - k) * 0.35;
       const active = mode === 'pin' ? (stage === b ? 1 : stage > 5 ? 0.35 : 0) : Math.max(0, 1 - Math.abs(wave - b * 0.22) * 4) * 0.8;
       let pass = q * Math.exp(-Math.pow((qy - y) / 0.22, 2));
-      for (const tk of tok) pass = Math.max(pass, tk.o * Math.exp(-Math.pow((tk.y - (y + H / 2 + 0.07)) / 0.12, 2)) * 0.85);
+      for (let i = 0; i < nTok; i++) pass = Math.max(pass, tok[i].o * Math.exp(-Math.pow((tok[i].y - (y + H / 2 + 0.07)) / 0.12, 2)) * 0.85);
+      // a layer that has not arrived yet is not drawn at all
+      s.g.visible = k > 0.002;
       (s.m.material as MeshStandardMaterial).opacity = k * 0.86;
       (s.e.material as LineBasicMaterial).opacity = k * (0.28 + 0.5 * Math.max(active, pass));
       const u2 = (s.top.material as ReturnType<typeof rimMat>).uniforms;
       u2.uO.value = k; u2.uA.value = active; u2.uPass.value = pass;
-    });
+    }
 
     // parts follow their layer, landing a beat after it
     const setPart = (mesh: InstancedMesh, i: number, p: Part) => {
@@ -174,14 +184,16 @@ function Stack({ mode }: { mode: Mode }) {
       const base = p.layer === 0 ? 0.32 : p.layer === 1 ? 0.24 : 0.3;
       c.setRGB(base * 0.7, base * 0.85, base * 1.15); mesh.setColorAt(i, c);
     };
-    r.boxes.forEach((p, i) => setPart(r.boxMesh, i, p));
-    r.cyls.forEach((p, i) => setPart(r.cylMesh, i, p));
+    for (let i = 0; i < r.boxes.length; i++) setPart(r.boxMesh, i, r.boxes[i]);
+    for (let i = 0; i < r.cyls.length; i++) setPart(r.cylMesh, i, r.cyls[i]);
+    r.boxMesh.visible = r.cylMesh.visible = ks[0] > 0.3;
     r.boxMesh.instanceMatrix.needsUpdate = true; r.cylMesh.instanceMatrix.needsUpdate = true;
     if (r.boxMesh.instanceColor) r.boxMesh.instanceColor.needsUpdate = true;
     if (r.cylMesh.instanceColor) r.cylMesh.instanceColor.needsUpdate = true;
 
     // the live elements glow: lit models, the rules engine, screens and the officer's desk
-    r.lits.forEach((p, i) => {
+    for (let i = 0; i < r.lits.length; i++) {
+      const p = r.lits[i];
       const k = smooth(seg(ks[p.layer], 0.6, 1));
       const ly = (p.layer - 2) * S * spread + (1 - ks[p.layer]) * 0.9;
       const isScreen = p.layer === 3;
@@ -193,11 +205,13 @@ function Stack({ mode }: { mode: Mode }) {
       const flick = 0.55 + 0.45 * Math.sin(t * 1.3 + i * 1.7);
       const pass = q * Math.exp(-Math.pow((qy - ly) / 0.25, 2));
       c.copy(ICE).multiplyScalar((0.25 + 0.35 * flick + pass * 0.8) * k); r.litMesh.setColorAt(i, c);
-    });
+    }
+    r.litMesh.visible = ks[1] > 0.6;
     r.litMesh.instanceMatrix.needsUpdate = true; if (r.litMesh.instanceColor) r.litMesh.instanceColor.needsUpdate = true;
 
     const k2 = ks[2]; r.ring.position.y = (2 - 2) * S * spread + (1 - k2) * 0.9 + H / 2 + 0.03; r.ring.rotation.y = (1 - k2) * 0.35;
     (r.ring.material as LineBasicMaterial).opacity = smooth(seg(k2, 0.5, 1)) * 0.55;
+    r.ring.visible = k2 > 0.5;
 
     // boundary closes, a scan band keeps travelling up through it
     const bh = S * 4 * spread + 1.1;
@@ -208,6 +222,9 @@ function Stack({ mode }: { mode: Mode }) {
     const by = ((t * 0.12) % 1);
     r.band.position.y = 0.1 - bh / 2 + by * bh;
     (r.band.material as LineBasicMaterial).opacity = bnd * Math.sin(by * Math.PI) * 0.55;
+    // nothing that is still fully transparent costs a draw call
+    r.bound.visible = r.shell.visible = r.band.visible = bnd > 0.002;
+    r.col.visible = r.dot.visible = r.halo.visible = q > 0.002;
 
     (r.col.material as MeshBasicMaterial).opacity = q * 0.35;
     r.col.scale.y = spread;
@@ -219,7 +236,10 @@ function Stack({ mode }: { mode: Mode }) {
 
     // the records themselves: grey files at the bottom, lit once a model has read them, white as answers
     r.tokens.count = mode === 'hero' ? TOKENS : 0;
-    tok.forEach((tk, i) => {
+    r.tokens.visible = r.trail.visible = nTok > 0;
+    for (let i = 0; i < TOKENS; i++) r.tokenHalos[i].visible = nTok > 0 && tok[i].o > 0.01;
+    for (let i = 0; i < nTok; i++) {
+      const tk = tok[i];
       const asAnswer = tk.stage >= 5;
       o.position.set(tk.x, tk.y, tk.z); o.rotation.set(0, 0, 0);
       const s2 = tk.o < 0.01 ? 0.0001 : 1;
@@ -230,7 +250,7 @@ function Stack({ mode }: { mode: Mode }) {
       r.tokens.setColorAt(i, c);
       r.tokenHalos[i].position.set(tk.x, tk.y + 0.02, tk.z);
       (r.tokenHalos[i].material as SpriteMaterial).opacity = tk.o * (tk.stage >= 1 ? 0.75 : 0.25) * (asAnswer ? 1.3 : 1);
-    });
+    }
     if (mode === 'hero') { r.tokens.instanceMatrix.needsUpdate = true; if (r.tokens.instanceColor) r.tokens.instanceColor.needsUpdate = true; }
     // a faint lift shaft the records climb
     const shaftB = tierTop(0) - S * spread, shaftT = tierTop(4);
@@ -242,10 +262,10 @@ function Stack({ mode }: { mode: Mode }) {
     // labels (pinned chapter only): on the right-hand edge of each slab
     if (mode === 'pin' && root.current && size.width >= 520) {
       root.current.updateMatrixWorld();
-      r.slabs.forEach((s, b) => {
-        v.set(W / 2, 0, -D / 2).applyMatrix4(s.g.matrixWorld);
+      for (let b = 0; b < r.slabs.length; b++) {
+        v.set(W / 2, 0, -D / 2).applyMatrix4(r.slabs[b].g.matrixWorld);
         place(b, v, smooth(seg(ks[b], 0.5, 1)) * (stage === b ? 1 : 0.55), 'l', stage === b);
-      });
+      }
       v.set(W / 2 + 0.35, -(S * 4 * spread + 1.1) / 2 + 0.1, D / 2 + 0.3).applyMatrix4(root.current.matrixWorld);
       place(5, v, smooth(seg(a, 0.78, 0.86)), 'l', stage === 5);
       v.set(0.12, qy + 0.05, 0).applyMatrix4(root.current.matrixWorld);
@@ -254,26 +274,27 @@ function Stack({ mode }: { mode: Mode }) {
     // hero: plain-language tiers on the right of each slab, lit as a record rests on that tier
     if (mode === 'hero' && root.current && size.width >= 520) {
       root.current.updateMatrixWorld();
-      const restOn = (b: number) => tok.reduce((m, tk) => Math.max(m, tk.stage === b ? tk.o : 0), 0);
-      r.slabs.forEach((s, b) => {
+      for (let b = 0; b < r.slabs.length; b++) {
+        const s = r.slabs[b];
+        let rest = 0; for (let i = 0; i < nTok; i++) if (tok[i].stage === b) rest = Math.max(rest, tok[i].o);
         // whichever right-hand corner sits further right on screen is the tier's outer edge
         v.set(W / 2, 0, D / 2).applyMatrix4(s.g.matrixWorld);
         v2.set(W / 2, 0, -D / 2).applyMatrix4(s.g.matrixWorld);
         const xa = pv.copy(v).project(camera).x, xb = pv.copy(v2).project(camera).x;
         if (xb > xa) v.copy(v2);
-        const on = restOn(b) > 0.5;
+        const on = rest > 0.5;
         const op = smooth(seg(ks[b], 0.6, 1));
         const ln = leaders[b], pos = ln.geometry.attributes.position as Float32BufferAttribute;
         pos.setXYZ(0, v.x + 0.06, v.y, v.z); pos.setXYZ(1, v.x + 0.5, v.y, v.z); pos.needsUpdate = true;
         (ln.material as LineBasicMaterial).opacity = op * (on ? 0.7 : 0.3);
         v.x += 0.5;
         place(b, v, op * (on ? 1 : 0.62), 'l', on);
-      });
+      }
       v.set(-(W + 0.7) / 2, (S * 4 * spread + 1.1) / 2 + 0.1, D / 2 + 0.3).applyMatrix4(root.current.matrixWorld);
       place(5, v, bnd * 0.8, 'c');
       v.set(TX - 0.08, tierTop(0) - S * spread - 0.02, TZ).applyMatrix4(root.current.matrixWorld);
       place(6, v, flowOn * 0.7, 'r');
-      const landing = tok.reduce((m, tk) => Math.max(m, tk.stage >= 5 ? tk.o : 0), 0);
+      let landing = 0; for (let i = 0; i < nTok; i++) if (tok[i].stage >= 5) landing = Math.max(landing, tok[i].o);
       v.set(0, tierTop(4) + 0.32, 0.02).applyMatrix4(root.current.matrixWorld);
       place(7, v, landing * 0.95, 'c', landing > 0.5);
     }
@@ -291,13 +312,11 @@ function Stack({ mode }: { mode: Mode }) {
       <primitive object={r.shell} />
       <primitive object={r.bound} />
       <primitive object={r.band} />
-      <primitive object={r.col} />
-      <primitive object={r.dot} />
-      <primitive object={r.halo} />
       <primitive object={r.pool} />
-      <primitive object={r.trail} />
-      <primitive object={r.tokens} />
-      {r.tokenHalos.map((h, i) => <primitive key={`th${i}`} object={h} />)}
+      {/* the travelling question belongs to the pinned chapter, the climbing records to the hero: each scene holds only its own */}
+      {mode === 'pin' && <><primitive object={r.col} /><primitive object={r.dot} /><primitive object={r.halo} /></>}
+      {mode === 'hero' && <><primitive object={r.trail} /><primitive object={r.tokens} /></>}
+      {mode === 'hero' && r.tokenHalos.map((h, i) => <primitive key={`th${i}`} object={h} />)}
     </group>
     </>
   );
@@ -316,14 +335,19 @@ function Lights() {
 /** Six layers, one governed system. mode 'hero' builds on arrival and breathes; 'pin' follows a pinned chapter. */
 export default function GovStack({ mode = 'hero', className = '' }: { mode?: 'hero' | 'pin'; className?: string }) {
   const hero = mode === 'hero';
+  // phones and tablets: the stack's own motion (records climbing, the question travelling) is continuous, and at the
+  // default 30 fps between scrolls it visibly stepped on a 90/120 Hz phone screen. It draws at 60 there; no labels
+  // stand beside the pinned stack below 520px, so it is framed centred and a little closer.
+  const [small] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches);
+  const [narrow] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 519px)').matches);
   return (
     // the hero canvas bleeds past its column (scene3d.css .s3-hero), so a slightly wider lens keeps the stack its size;
     // its fog fades into the page's navy rather than to black
     <SceneCanvas mode={mode} className={className} camera={{ position: hero ? [5.6, 3.3, 6.6] : [5.4, 3.6, 6.8], fov: hero ? 34 : 30 }} fog={[7, 16]}
-      fogColor={hero ? '#0a1020' : undefined}
+      fogColor={hero ? '#0a1020' : undefined} idleFps={small ? 60 : 30}
       label={hero ? 'Records climb a stack of tiers, from Acts, rules and records through the department’s own models and its roles and approvals, to drafts and answers, and arrive on the officer’s desk as an answer with its sources, all inside a sovereign boundary'
         : 'Six layers stacking from knowledge and data up to the officer’s workspace, enclosed by a sovereign boundary'}>
-      <Rig pos={hero ? [5.6, 3.3, 6.6] : [6.0, 3.9, 7.4]} target={hero ? [0, 0.15, 0] : [0.85, 0.05, -0.65]} sway={hero ? 0.35 : 0.18} />
+      <Rig pos={hero ? [5.6, 3.3, 6.6] : narrow ? PIN_POS_S : [6.0, 3.9, 7.4]} target={hero ? [0, 0.15, 0] : narrow ? PIN_TGT_S : [0.85, 0.05, -0.65]} sway={hero ? 0.35 : 0.18} />
       <Lights />
       <Stack mode={mode} />
     </SceneCanvas>

@@ -1,7 +1,7 @@
 'use client';
 import { useRef } from 'react';
 import { Scene, Tag } from './Scene';
-import { cham, els, el, fade, seg, setStage, smooth, stageOf, useScrub, useVisible } from './driver';
+import { camera, cham, els, el, fade, seg, setP, setStage, smooth, stageOf, useScrub, useVisible, type Box, type Shot } from './driver';
 
 /* 01 · The problem: every department system is an island with its own database.
    The islands float apart, each on its own. Signals leave each system toward its
@@ -22,17 +22,23 @@ const OFF = { x: 640, y: 470 }; // the waiting decision
 const GAP = 16; // half the break in each link
 const PERIOD = 3.4; // seconds for one signal's try
 
+const CUTS = [0.14, 0.34, 0.54, 0.74, 0.92];
+const FULL: Box = [0, 0, 800, 540];
+/* phones: all seven islands, then across the broken links, the four copies of one record, the frame that holds nothing, the waiting decision */
+const SHOTS: Shot[] = [[FULL, [10, 0, 480, 410]], [[10, 0, 480, 410], [320, 110, 480, 410]], [30, 4, 520, 440], [[0, -6, 480, 410], [320, -6, 480, 410]], [404, 190, 520, 350], FULL];
 const easeOut = (x: number) => 1 - (1 - x) ** 3;
 
 export default function Problem() {
   const ref = useRef<HTMLElement>(null);
   useVisible(ref);
   const fail = useRef<boolean[]>(LINKS.map(() => false));
+  const parts = useRef<{ l1: SVGLineElement; l2: SVGLineElement; x: SVGGElement | null }[] | null>(null);
 
   useScrub(ref, (p, t) => {
     const root = ref.current; if (!root) return;
-    root.style.setProperty('--p', p.toFixed(4));
-    const st = stageOf(p, [0.14, 0.34, 0.54, 0.74, 0.92]);
+    setP(root, p);
+    const st = stageOf(p, CUTS);
+    camera(root, p, t, FULL, CUTS, SHOTS);
     setStage(root, st);
 
     // the islands drift apart as the story goes on, and each floats on its own
@@ -49,6 +55,8 @@ export default function Problem() {
     // broken links follow the islands; signals run in from both ends, slow, stall at the break and die
     const live = st < 4;
     const linkG = els<SVGGElement>(root, '[data-link]');
+    // each link's two halves and its cross, found once
+    const lp = parts.current ??= linkG.map((g) => { const [l1, l2] = g.querySelectorAll('line'); return { l1, l2, x: g.querySelector<SVGGElement>('[data-x]') }; });
     const pulses = els<SVGCircleElement>(root, '[data-pulse]');
     LINKS.forEach(([a, b], gi) => {
       const A = P[a], B = P[b];
@@ -56,11 +64,10 @@ export default function Problem() {
       const mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2;
       const g = linkG[gi]; if (!g) return;
       g.style.opacity = st >= 2 ? '0.45' : '1';
-      const [l1, l2] = g.querySelectorAll('line');
+      const { l1, l2, x } = lp[gi];
       // both halves run from a system toward the break, so their dashes flow the same way
       l1.setAttribute('x1', A.x.toFixed(1)); l1.setAttribute('y1', A.y.toFixed(1)); l1.setAttribute('x2', (mx - ux * GAP).toFixed(1)); l1.setAttribute('y2', (my - uy * GAP).toFixed(1));
       l2.setAttribute('x1', B.x.toFixed(1)); l2.setAttribute('y1', B.y.toFixed(1)); l2.setAttribute('x2', (mx + ux * GAP).toFixed(1)); l2.setAttribute('y2', (my + uy * GAP).toFixed(1));
-      const x = g.querySelector<SVGGElement>('[data-x]');
       x?.setAttribute('transform', `translate(${mx.toFixed(1)} ${my.toFixed(1)})`);
 
       let stalled = false;
@@ -176,7 +183,9 @@ export default function Problem() {
           </g>
         ))}
         <g data-dupnote style={{ opacity: 0 }}>
-          <Tag x={400} y={528} anchor="middle" className="nag-t-ice">The same record, typed into four systems</Tag>
+          <Tag x={400} y={528} anchor="middle" className="nag-t-ice nag-wide">The same record, typed into four systems</Tag>
+          {/* phones: the same words in three short lines, in the clear space among the four systems the close view shows */}
+          {['The same record,', 'typed into', 'four systems'].map((l, i) => <Tag key={l} x={292} y={182 + i * 20} anchor="middle" className="nag-t-ice nag-narrow">{l}</Tag>)}
         </g>
 
         {/* the decision that waits */}

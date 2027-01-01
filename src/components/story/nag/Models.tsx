@@ -1,7 +1,7 @@
 'use client';
 import { useRef } from 'react';
 import { Scene, Tag } from './Scene';
-import { useScrub, el, els, seg, smooth, setStage, stageOf, draw, fade, cham } from './driver';
+import { useScrub, el, els, seg, smooth, setStage, stageOf, draw, fade, cham, camera, pathLut, type Box, type Lut, type Shot } from './driver';
 
 /* 04 · How a department model is built (whitepaper p5):
    collect the department's documents → annotate them → structure a knowledge graph
@@ -29,20 +29,25 @@ const NODE_KEYS = Object.keys(G) as NodeKey[];
 const M = { x: 668, y: 270, s: 96 };
 const LOOP = 'M 750 424 C 792 424, 792 270, 716 270';
 const WIRE = 'M 482 270 H 620';
+const CUTS = [0.04, 0.24, 0.44, 0.62, 0.8];
+const FULL: Box = [0, 0, 800, 540];
+/* phones: the documents, their tags, the graph, the model, then the officer's review, pulling back as the boundary closes */
+const SHOTS: Shot[] = [FULL, [-30, 66, 450, 424], [-6, 66, 450, 424], [150, 46, 420, 370], [380, 110, 420, 320], [[420, 170, 400, 350], FULL]];
 
 export default function Models() {
   const ref = useRef<HTMLElement>(null);
-  const geo = useRef<{ wl: number; ll: number } | null>(null);
+  const geo = useRef<{ wire: Lut; loop: Lut } | null>(null);
 
   useScrub(ref, (p, t) => {
     const root = ref.current; if (!root) return;
-    const st = stageOf(p, [0.04, 0.24, 0.44, 0.62, 0.8]);
+    const st = stageOf(p, CUTS);
+    camera(root, p, t, FULL, CUTS, SHOTS);
     setStage(root, st);
     const wire = el<SVGPathElement>(root, '[data-mwire]');
     const loop = el<SVGPathElement>(root, '[data-loop]');
     if (!wire || !loop) return;
-    if (!geo.current) geo.current = { wl: wire.getTotalLength(), ll: loop.getTotalLength() };
-    const { wl, ll } = geo.current;
+    if (!geo.current) geo.current = { wire: pathLut(wire, 8), loop: pathLut(loop, 120) };
+    const lut = geo.current;
 
     // collect: documents arrive from outside and settle in a column
     els<SVGGElement>(root, '[data-doc]').forEach((g, i) => {
@@ -77,7 +82,7 @@ export default function Models() {
     const flowOn = st >= 3 ? 1 : 0;
     els<SVGCircleElement>(root, '[data-mdot]').forEach((d, i) => {
       const u = (t * 0.55 + i / 3) % 1;
-      const q = wire.getPointAtLength(u * wl);
+      const q = lut.wire.at(u);
       d.setAttribute('cx', q.x.toFixed(1)); d.setAttribute('cy', q.y.toFixed(1));
       d.style.opacity = String(flowOn * Math.sin(u * Math.PI));
     });
@@ -90,7 +95,7 @@ export default function Models() {
     draw(loop, seg(p, 0.88, 0.93));
     const ld = el<SVGCircleElement>(root, '[data-ldot]');
     if (ld) {
-      const q = loop.getPointAtLength(((t * 0.4) % 1) * ll);
+      const q = lut.loop.at((t * 0.4) % 1);
       ld.setAttribute('cx', q.x.toFixed(1)); ld.setAttribute('cy', q.y.toFixed(1));
       ld.style.opacity = String(seg(p, 0.92, 0.95));
     }

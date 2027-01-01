@@ -1,7 +1,7 @@
 'use client';
 import { useRef } from 'react';
 import { Scene } from './Scene';
-import { setStage, stageOf, useScrub } from './driver';
+import { setP, setStage, stageOf, useScrub } from './driver';
 import { GovStack3D } from '@/components/scene3d';
 
 /* 04 · Six layers, one governed system, built in 3D as you scroll. The layers land
@@ -25,7 +25,7 @@ export default function Architecture() {
 
   useScrub(ref, (p) => {
     const root = ref.current; if (!root) return;
-    root.style.setProperty('--p', p.toFixed(4));
+    setP(root, p);
     setStage(root, stageOf(p, [0.05, 0.18, 0.31, 0.44, 0.57, 0.72]));
   });
 

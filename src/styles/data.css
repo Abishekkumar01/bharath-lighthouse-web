@@ -473,3 +473,47 @@
   .dt-pin-sticky .dt-stage { grid-column: 2; grid-row: 1 / span 2; }
   .dt-pin-copy h2 { margin-top: 8px; }
 }
+
+/* ==================================================================
+   Phone pass (767px and narrower): long card series become rails (PhoneRail.tsx, rail rules in nag.css),
+   figures sit two across, and the closing links are compact rows. Wider screens are untouched.
+   ================================================================== */
+@media (max-width: 767px) {
+  /* why it matters: four small scenes, one at a time */
+  .dt-pw.px-rail { gap: 14px !important; }
+  .dt-pw.px-rail > .dt-pw-st { display: block; flex-basis: min(84%, 340px); padding: 14px 16px 18px; border: 1px solid var(--card-line); border-radius: 18px; background: var(--card-fill); }
+  .dt-pw.px-rail .dt-pw-svg { max-width: none; }
+  .dt-pw.px-rail .dt-pw-txt { padding-right: 0; opacity: 1; transform: none; }
+  .dt-pw.px-rail .dt-pw-body { max-width: none; }
+  .dt-pw-cap { font-size: 11px; letter-spacing: .1em; }
+  .dt-pw-lab { font-size: 11px; }
+  .dt-pw-lab.l { font-size: 10.5px; letter-spacing: .08em; }
+
+  /* start, scale, run: three cards in a row to swipe, each its own panel */
+  .dt-tiers.px-rail { border: 0; background: none; }
+  .dt-tiers.px-rail > .dt-tier { flex-basis: min(84%, 340px); padding: 22px 20px 24px; border: 1px solid var(--card-line); border-radius: 18px; }
+  .dt-tiers.px-rail .dt-cluster { width: 60px; height: 60px; }
+
+  /* works with the rest of the platform: compact rows */
+  .dt-neigh .kit-cards { gap: 8px; border: 0; background: none; }
+  .dt-neigh .kit-card { border: 1px solid var(--card-line); border-radius: 14px; }
+  .dt-neigh .kit-card > a { gap: 6px; padding: 14px 16px; }
+  .dt-neigh .kit-card > a > span:first-child { font-size: 15px; }
+  .dt-neigh .kit-card > a .body-c { font-size: 13.5px; line-height: 1.45; }
+
+  /* the four figures: two across, so they take a third of a screen instead of a whole one */
+  .dt-stats-ph .kit-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 30px 18px; }
+  .dt-stats-ph .kit-stat { padding: 0 2px; }
+  .dt-stats-ph .kst-v { font-size: 34px; }
+  .dt-stats-ph .kit-stat .body-c { margin-top: 8px; font-size: 13.5px; line-height: 1.45; }
+  .dt-stats-ph .kst-tag { margin-top: 10px; }
+
+  /* hero diagram: edge to edge, and the words that carry its point set larger (the drawing is 640 units wide) */
+  .dt-hero-visual .dt-vis { width: calc(100% + 28px); margin-inline: -14px; }
+  .dt-dash .dt-tag, .dt-dash .dt-tab, .dt-dash .dt-ph { font-size: 11.5px; letter-spacing: .06em; }
+  .dt-dash .dt-note-1 { font-size: 17.5px; }
+  .dt-dash .dt-note-2 { font-size: 15.5px; }
+  .dt-dash .dt-anom-t, .dt-dash .dt-delta { font-size: 11.5px; letter-spacing: .06em; }
+  .dt-dash .dt-res-l { font-size: 14px; }
+  .dt-dash .dt-res-l.sm { font-size: 12px; }
+}

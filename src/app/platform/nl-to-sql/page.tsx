@@ -4,6 +4,7 @@ import DataHero from '@/components/data/Hero';
 import { DataCubes3D } from '@/components/scene3d';
 import AskStage, { ASK_FOCUS, ASK_PAN } from '@/components/data/AskStage';
 import StoryPin from '@/components/data/StoryPin';
+import { PhoneRail } from '@/components/story/platform/PhoneRail';
 import Faq from '@/components/data/Faq';
 import { Compare, DataCta, Neighbours, Spine, UsedIn } from '@/components/data/Blocks';
 
@@ -35,12 +36,14 @@ export default function Page() {
       ]} />
 
       <Section tight>
-        <Stats items={[
-          { v: '40–60%', l: 'Less time spent searching for information', tag: 'Programme target' },
-          { v: '3', l: 'Database engines tested with governed access', tag: 'Prototype · synthetic data' },
-          { v: '45,000+', l: 'Test records, 100% pass on defined refusal tests', tag: 'Prototype · synthetic data' },
-          { v: '31', l: 'Claims in the patent application for governed data access', tag: 'Patent application filed' },
-        ]} />
+        <div className="dt-stats-ph">
+          <Stats items={[
+            { v: '40–60%', l: 'Less time spent searching for information', tag: 'Programme target' },
+            { v: '3', l: 'Database engines tested with governed access', tag: 'Prototype · synthetic data' },
+            { v: '45,000+', l: 'Test records, 100% pass on defined refusal tests', tag: 'Prototype · synthetic data' },
+            { v: '31', l: 'Claims in the patent application for governed data access', tag: 'Patent application filed' },
+          ]} />
+        </div>
         <Note>Prototype results come from validation on synthetic data and are not evidence of a certified production system. Percentages are programme targets.</Note>
       </Section>
 
@@ -74,14 +77,16 @@ export default function Page() {
       </Section>
 
       <Section id="capabilities" n="03" tone="light" eyebrow="Capabilities" title="Built for officers. Answerable to auditors.">
-        <Cards cols={3} items={[
-          { title: 'Plain-language questions', body: <>Ask in your own words and follow up as you would in a conversation. {out('No query language to learn.')}</> },
-          { title: 'Knows your department', body: <>Learns table names, codes and terms from the data dictionary, Acts, rules and orders. {out('Answers in the department’s own language.')}</> },
-          { title: 'Permission-aware', body: <>Every query runs within the officer’s role, designation, jurisdiction and delegated powers. {out('People see only what they may.')}</> },
-          { title: 'Shows its working', body: <>The query, the source tables and the record count sit beside every answer. {out('Every figure can be checked.')}</> },
-          { title: 'Works on existing databases', body: <>Connects to the databases the department already runs. Nothing is replaced. {out('Existing systems keep running.')}</> },
-          { title: 'Tables, charts, exports', body: <>Results arrive ready to read, compare or drop into a note or a dashboard. {out('From question to report in one step.')}</> },
-        ]} />
+        <PhoneRail>
+          <Cards cols={3} items={[
+            { title: 'Plain-language questions', body: <>Ask in your own words and follow up as you would in a conversation. {out('No query language to learn.')}</> },
+            { title: 'Knows your department', body: <>Learns table names, codes and terms from the data dictionary, Acts, rules and orders. {out('Answers in the department’s own language.')}</> },
+            { title: 'Permission-aware', body: <>Every query runs within the officer’s role, designation, jurisdiction and delegated powers. {out('People see only what they may.')}</> },
+            { title: 'Shows its working', body: <>The query, the source tables and the record count sit beside every answer. {out('Every figure can be checked.')}</> },
+            { title: 'Works on existing databases', body: <>Connects to the databases the department already runs. Nothing is replaced. {out('Existing systems keep running.')}</> },
+            { title: 'Tables, charts, exports', body: <>Results arrive ready to read, compare or drop into a note or a dashboard. {out('From question to report in one step.')}</> },
+          ]} />
+        </PhoneRail>
       </Section>
 
       <Section id="compare" n="04" eyebrow="Compared" title="Ask your data vs the usual way"

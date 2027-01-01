@@ -1,6 +1,7 @@
 'use client';
 import { useRef } from 'react';
 import { useScrub, els } from './driver';
+import { RailMeter } from '../platform/PhoneRail';
 
 /* "Neural AI Governance vs the usual way". Each "usual way" cell restates a risk named
    in the whitepaper (p2, public AI services) or the State deck (fragmentation slide). */
@@ -26,8 +27,9 @@ export default function Compare() {
   }, { mode: 'enter' });
 
   return (
-    <div ref={ref} className="nag-cmp" role="table" aria-label="Neural AI Governance compared with the usual way">
-      <div className="nag-cmp-head" role="row">
+    <>
+    <div ref={ref} className="nag-cmp px-rail" role="table" aria-label="Neural AI Governance compared with the usual way">
+      <div className="nag-cmp-head" role="row" data-rail-skip>
         <span role="columnheader" className="hud">Question</span>
         <span role="columnheader" className="hud hud-ink">Neural AI Governance</span>
         <span role="columnheader" className="hud">The usual way</span>
@@ -48,5 +50,7 @@ export default function Compare() {
         </div>
       ))}
     </div>
+    <RailMeter />
+    </>
   );
 }
