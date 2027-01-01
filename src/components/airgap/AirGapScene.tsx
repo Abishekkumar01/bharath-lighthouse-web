@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useRef, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, type RefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { SceneCanvas, useDrive, useLabels, clamp, ease } from '@/components/scene3d/core';
@@ -66,6 +66,33 @@ const CAMS: { p: [number, number, number]; t: [number, number, number] }[] = [
 const WIDE = { p: [0.2, 4.4, 15.6] as [number, number, number], t: [0, 1.35, 0] as [number, number, number] };
 const MAXP = 420, HITS = 6;
 const UP = new THREE.Vector3(0, 1, 0);
+
+/* Phones and tablets: the shared canvas shell draws at 1.5x at most on mobile GPUs, which reads soft on a dense
+   phone screen. This scene is small there, so it draws at up to 2x, and goes back to the shell's own value for
+   good if frames run slow. From 1024px up nothing is changed. */
+function PhoneSharpness() {
+  const setDpr = useThree((s) => s.setDpr);
+  const st = useRef({ want: 0, base: 0, last: 0, acc: 0, n: 0, skip: 120, slow: 0 });
+  useEffect(() => {
+    if (matchMedia('(max-width: 1023px)').matches) st.current.want = Math.min(window.devicePixelRatio || 1, 2);
+  }, []);
+  useFrame((state) => {
+    const s = st.current; if (!s.want) return;
+    const now = performance.now(), cur = state.viewport.dpr;
+    if (!s.base) { s.base = cur; if (s.want <= cur + 0.01) { s.want = 0; return; } }
+    // the shell puts its own value back whenever it re-renders (the scene leaving or entering the screen)
+    if (Math.abs(cur - s.want) > 0.01) { setDpr(s.want); s.last = 0; return; }
+    const dt = now - s.last; s.last = now;
+    if (dt <= 0 || dt > 100) return;               // first frame, or the scene was paused
+    if (s.skip > 0) { s.skip--; return; }          // shaders compiling, the arrival move
+    s.acc += dt;
+    if (++s.n < 90) return;
+    const avg = s.acc / s.n; s.acc = 0; s.n = 0;
+    s.slow = avg > 24 ? s.slow + 1 : 0;            // under about 42 frames a second, twice running
+    if (s.slow >= 2) { s.want = 0; setDpr(s.base); }
+  });
+  return null;
+}
 
 function Scene({ ctl }: { ctl: RefObject<AirGapCtl> }) {
   const drive = useDrive();
@@ -458,6 +485,7 @@ function Scene({ ctl }: { ctl: RefObject<AirGapCtl> }) {
 
   return (
     <>
+      <PhoneSharpness />
       <Studio keyLight={1.25} rim={1.3} fill={2.4} />
       <pointLight position={[IN, 2.3, 1.2]} intensity={7} distance={9} color="#6fa8ff" />
       <pointLight position={[GLOBE.x + 0.8, 2.6, 2.4]} intensity={3.2} distance={8} color="#9fb4d6" />

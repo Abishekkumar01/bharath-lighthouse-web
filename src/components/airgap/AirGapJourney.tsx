@@ -1,8 +1,10 @@
 /* "Two journeys of the same question": one lane for a public AI service, one for an air-gapped deployment.
    A light travels each lane and the stops light up as it passes. On the public lane the light turns amber
    the moment it leaves the department; on the air-gapped lane it never leaves the boundary.
-   Pure CSS motion (styles/airgap.css), so it costs nothing while off screen. */
-import type { ReactNode } from 'react';
+   Pure CSS motion (styles/airgap.css), so it costs nothing while off screen.
+   On phones the two lanes share one card: a two-way switch shows one journey at a time (both stay in the page). */
+'use client';
+import { useState, type ReactNode } from 'react';
 
 const I = {
   officer: <><circle cx="12" cy="8" r="3.4" /><path d="M5 20c.6-3.8 3.4-6 7-6s6.4 2.2 7 6" /></>,
@@ -33,7 +35,7 @@ const GAPPED: Stop[] = [
 
 function Lane({ kind, tag, title, stops, verdict, points }: { kind: 'out' | 'in'; tag: string; title: string; stops: Stop[]; verdict: string; points: string[] }) {
   return (
-    <article className={`agj-lane ${kind}`} style={{ ['--n' as string]: stops.length }}>
+    <article id={`agj-${kind}`} className={`agj-lane ${kind}`} style={{ ['--n' as string]: stops.length }}>
       <header className="agj-head">
         <p className="agj-tag">{tag}</p>
         <h3>{title}</h3>
@@ -60,13 +62,24 @@ function Lane({ kind, tag, title, stops, verdict, points }: { kind: 'out' | 'in'
   );
 }
 
+const TAGS = { out: 'A public AI service', in: 'Air-gapped' } as const;
+
 export default function AirGapJourney() {
+  const [lane, setLane] = useState<'out' | 'in'>('out');
   return (
-    <div className="agj">
-      <Lane kind="out" tag="A public AI service" title="The question leaves the building" stops={PUBLIC} verdict="Leaves your control"
-        points={['Information may be accessed across borders', 'No way to call records back', 'Little explanation or audit control']} />
-      <Lane kind="in" tag="Air-gapped" title="Nothing crosses the boundary" stops={GAPPED} verdict="Stays inside"
-        points={['No public path to the models', 'Nothing leaves unless explicitly allowed', 'Every answer can be traced and defended']} />
+    <div className="agj" data-lane={lane}>
+      <div className="agj-switch" role="group" aria-label="Choose a journey">
+        <span className="agj-thumb" aria-hidden />
+        {(['out', 'in'] as const).map((k) => (
+          <button key={k} type="button" className={`agj-opt ${k}`} aria-pressed={lane === k} aria-controls={`agj-${k}`} onClick={() => setLane(k)}><i aria-hidden />{TAGS[k]}</button>
+        ))}
+      </div>
+      <div className="agj-lanes">
+        <Lane kind="out" tag={TAGS.out} title="The question leaves the building" stops={PUBLIC} verdict="Leaves your control"
+          points={['Information may be accessed across borders', 'No way to call records back', 'Little explanation or audit control']} />
+        <Lane kind="in" tag={TAGS.in} title="Nothing crosses the boundary" stops={GAPPED} verdict="Stays inside"
+          points={['No public path to the models', 'Nothing leaves unless explicitly allowed', 'Every answer can be traced and defended']} />
+      </div>
     </div>
   );
 }
