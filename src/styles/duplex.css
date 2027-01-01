@@ -1,0 +1,129 @@
+/* The voice orb on the Voice AI page (components/voice/VoiceOrb.tsx), and the hero and story layouts
+   around it. Imported by the orb itself. (24 Dec: the boxed "live call" console was replaced by the orb.) */
+
+/* ---------- page layouts ---------- */
+.vx-hero-bg {
+  background:
+    radial-gradient(46% 58% at 76% 54%, rgba(31,95,255,.11), transparent 70%),
+    radial-gradient(30% 30% at 80% 88%, rgba(169,214,255,.05), transparent 70%),
+    linear-gradient(180deg, rgba(var(--bg-rgb),0) 70%, var(--bg) 100%);
+}
+.vx-console-slot { width: 100%; }
+@media (min-width: 1024px) { .vx-console-slot { justify-self: end; max-width: 620px; } }
+@media (min-width: 1600px) { .vx-console-slot { max-width: 680px; } }
+
+.vx-story-bg {
+  background:
+    radial-gradient(44% 56% at 72% 52%, rgba(31,95,255,.09), transparent 70%),
+    linear-gradient(180deg, var(--bg) 0%, rgba(var(--bg-rgb),0) 14%, rgba(var(--bg-rgb),0) 86%, var(--bg) 100%);
+}
+.vx-story-grid { display: grid; align-content: center; gap: 22px; }
+@media (min-width: 1024px) {
+  .vx-story-grid { grid-template-columns: minmax(0, 420px) minmax(0, 600px); justify-content: space-between; align-items: center; align-content: normal; gap: 56px; }
+}
+@media (min-width: 1600px) { .vx-story-grid { grid-template-columns: minmax(0, 460px) minmax(0, 680px); } }
+@media (max-width: 1023px) {
+  .vx-story-grid { padding-top: 64px; padding-bottom: 20px; }
+  .vx-story .vx-stage h2 { margin-top: 14px !important; }
+  .vx-story .vx-stage p { margin-top: 8px !important; font-size: 14.5px !important; }
+}
+.vx-panel { max-width: 440px; }
+.vx-kicker { display: inline-flex; align-items: center; gap: 10px; font-size: 13px; color: var(--ink-2); }
+.vx-kicker i { width: 6px; height: 6px; border-radius: 50%; background: var(--ice); box-shadow: 0 0 10px rgba(169,214,255,.7); }
+.vx-count { margin-left: 4px; padding-left: 12px; border-left: 1px solid var(--line-2); color: var(--muted); font-variant-numeric: tabular-nums; }
+.vx-story-console { width: 100%; }
+.vx-story .vx-illus { margin-top: 12px; font-size: 12px; color: var(--muted); text-align: right; font-family: inherit; letter-spacing: 0; text-transform: none; }
+
+/* ---------- the voice orb ---------- */
+.vo { position: relative; width: 100%; font-variant-numeric: tabular-nums; }
+.vo-stage { position: relative; width: 100%; aspect-ratio: 1 / .8; }
+.vo-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+.vo-pill { position: absolute; left: 50%; top: 2%; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 9px; white-space: nowrap;
+  padding: 7px 14px; border-radius: 999px; font-size: 12px; color: var(--ink-2);
+  background: rgba(9,13,21,.55); border: 1px solid rgba(169,214,255,.16); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.vo-pill i { position: relative; width: 7px; height: 7px; border-radius: 50%; background: var(--line-2); transition: background .4s; }
+.vo[data-live="1"] .vo-pill i { background: var(--ice); }
+.vo[data-live="1"] .vo-pill i::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 1px solid rgba(169,214,255,.6); animation: vo-ring 2.2s var(--ease) infinite; }
+@keyframes vo-ring { from { transform: scale(.6); opacity: 1; } to { transform: scale(1.9); opacity: 0; } }
+.vo-pill-sep { width: 1px; height: 11px; background: rgba(255,255,255,.14); }
+.vo-clock { margin-left: 2px; padding-left: 9px; border-left: 1px solid rgba(255,255,255,.14); color: var(--muted); }
+
+.vo-side { position: absolute; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.vo-side-l { left: 1%; } .vo-side-r { right: 1%; }
+.vo-track { position: relative; width: 4px; height: clamp(90px, 13vw, 150px); border-radius: 4px; background: rgba(255,255,255,.07); overflow: hidden; }
+.vo-track b { position: absolute; inset: 0; border-radius: 4px; transform-origin: bottom; transform: scaleY(.04); }
+.vo-side-l .vo-track b { background: linear-gradient(#ffffff, #c9d4e6); box-shadow: 0 0 10px rgba(232,238,248,.6); }
+.vo-side-r .vo-track b { background: linear-gradient(#bfe0ff, #4f8fff); box-shadow: 0 0 10px rgba(104,166,255,.7); }
+.vo-side-t { font-size: 12px; color: var(--muted); }
+
+.vo-state { position: absolute; left: 50%; bottom: 2%; transform: translateX(-50%); display: inline-flex; align-items: baseline; gap: 9px; white-space: nowrap;
+  padding: 7px 15px; border-radius: 999px; background: rgba(9,13,21,.6); border: 1px solid rgba(255,255,255,.08); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.vo-state b { font-size: 13px; font-weight: 500; color: #fff; transition: color .35s; }
+.vo-state span { font-size: 12px; color: var(--muted); }
+.vo[data-state="speak"] .vo-state b, .vo[data-state="both"] .vo-state b { color: #8fbfff; }
+.vo[data-state="cut"] .vo-state b { color: var(--ice); }
+.vo[data-state="cut"] .vo-state { border-color: rgba(169,214,255,.4); box-shadow: 0 0 24px -6px rgba(169,214,255,.45); }
+
+/* the conversation, line by line */
+.vo-caps { position: relative; margin: 10px auto 0; max-width: 560px; display: grid; gap: 10px; min-height: 150px; }
+.vo-cap { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 12px; align-items: baseline; transition: opacity .5s var(--ease); }
+.vo-who { font-size: 12px; color: var(--muted); padding-top: 1px; }
+.vo-cap[data-who="caller"] .vo-who::before, .vo-cap[data-who="assistant"] .vo-who::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 7px; border-radius: 50%; vertical-align: 1px; }
+.vo-cap[data-who="caller"] .vo-who::before { background: #e8eef8; }
+.vo-cap[data-who="assistant"] .vo-who::before { background: #68a6ff; }
+.vo-line { font-size: clamp(15px, 1.15vw, 17.5px); line-height: 1.45; color: var(--ink-2); }
+.vo-cap[data-who="assistant"] .vo-line { color: #fff; }
+.vo-cap[data-live="1"][data-who="caller"] .vo-line { color: #fff; }
+.vo-cap[data-empty="1"][data-who="assistant"] { opacity: 0; }
+.vo-cap[data-empty="1"][data-who="caller"] .vo-line { color: var(--muted); }
+.vo-cap[data-cut="1"] .vo-line { color: var(--muted); }
+.vo-caret { display: inline-block; width: 1.5px; height: 1em; margin-left: 2px; vertical-align: -2px; background: var(--ice); animation: vo-blink 1s steps(2) infinite; }
+@keyframes vo-blink { 50% { opacity: 0; } }
+.vo-gloss { display: block; margin-top: 3px; font-size: 13px; font-style: italic; color: var(--muted); }
+.vo-gloss:empty { display: none; }
+.vo-toast { justify-self: start; margin-left: 90px; display: inline-flex; align-items: center; gap: 8px; padding: 7px 13px; border-radius: 999px; font-size: 12.5px; color: #dfeeff;
+  background: rgba(61,139,255,.1); border: 1px solid rgba(169,214,255,.28); opacity: 0; transform: translateY(6px); transition: opacity .5s var(--ease), transform .6s var(--ease); }
+.vo-toast[data-on="1"] { opacity: 1; transform: none; }
+.vo-toast svg { width: 15px; height: 15px; fill: none; stroke: var(--ice); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+.vo-foot { margin: 14px auto 0; max-width: 560px; display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.vo-foot p { font-size: 13px; color: var(--muted); }
+.vo-cutin { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px; font-size: 13px; color: #fff; cursor: pointer;
+  background: rgba(61,139,255,.12); border: 1px solid rgba(169,214,255,.3); transition: background .3s, border-color .3s, transform .3s var(--ease); }
+.vo-cutin:hover { background: rgba(61,139,255,.22); border-color: rgba(169,214,255,.55); transform: translateY(-1px); }
+.vo-cutin svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
+
+@media (max-width: 640px) {
+  .vo-stage { aspect-ratio: 1 / .92; }
+  .vo-side { display: none; }
+  .vo-pill { font-size: 11px; padding: 6px 11px; gap: 7px; }
+  .vo-cap { grid-template-columns: 66px minmax(0, 1fr); gap: 8px; }
+  .vo-caps { min-height: 170px; }
+  .vo-toast { margin-left: 74px; }
+  .vo-foot p { display: none; }
+}
+
+/* in the hero and the pinned story the orb shares one screen with the words: its stage takes the height
+   the screen can spare (the drawing centres itself in whatever box it gets) */
+.vx-console-slot .vo-stage, .vx-story-console .vo-stage { aspect-ratio: auto; height: min(56svh, 480px); }
+.vx-console-slot .vo-caps, .vx-story-console .vo-caps { min-height: 118px; margin-top: 6px; }
+.vx-console-slot .vo-foot { margin-top: 6px; }
+@media (max-width: 1023px) {
+  .vx-console-slot .vo-stage { height: min(48svh, 400px); }
+  .vx-story-console .vo-stage { height: min(40svh, 340px); }
+  .vx-story-console .vo-caps { min-height: 132px; }
+}
+
+@media (min-width: 600px) and (max-width: 1023px) and (min-height: 860px) {
+  /* tablets held upright: the orb may use more of the tall screen */
+  .vx-console-slot .vo-stage { height: min(48svh, 460px); }
+  .vx-story-console .vo-stage { height: min(44svh, 440px); }
+}
+/* phones held sideways: the words beside the orb, so the whole call fits the short screen */
+@media (max-width: 1023px) and (max-height: 540px) and (min-aspect-ratio: 3/2) {
+  .vx-story-grid { grid-template-columns: minmax(0, 4fr) minmax(0, 6fr); align-items: center; align-content: normal; gap: 24px; padding-top: 46px; padding-bottom: 6px; }
+  .vx-story-console .vo-stage { height: min(46svh, 220px); }
+  .vx-story-console .vo-caps { min-height: 84px; }
+  .vx-story .vx-illus { display: none; }
+}

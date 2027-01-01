@@ -1,0 +1,7 @@
+/* loader styles (owned by the loader workstream) */
+
+/* .ldr doubles the class so these win over the base .loader rule in globals.css */
+.loader.ldr { background: rgb(1, 2, 3); display: block; overflow: hidden; touch-action: none; overscroll-behavior: none; cursor: progress; }
+.ldr .ld-cv,
+.ldr .ld-gl { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
+.ldr .ld-gl { visibility: hidden; }

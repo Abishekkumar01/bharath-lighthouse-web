@@ -1,0 +1,50 @@
+/* solution-page miniatures (components/scene3d/solutions) */
+
+/* hero placement. From 1200px the miniature takes the free column right of the copy: its left edge is computed
+   from the copy column (container gutter + 64px padding + the wider of the 17ch headline and the 60ch lede),
+   so it never sits over the words. Below 1200px it stacks under the hero, as on phones. */
+.sol-3d { position: relative; display: block; width: 100%; height: min(84vw, 420px); margin: -3.5rem 0 0.5rem; pointer-events: none; }
+.sol-3d .s3-fill { position: absolute; inset: 0; }
+@media (min-width: 640px) and (max-width: 1199px) {
+  .sol-3d { height: min(60vw, 540px); margin-top: -4.5rem; }
+}
+@media (min-width: 1200px) {
+  .sol-3d {
+    --gut: max(0px, calc((100vw - 1520px) / 2));
+    position: absolute; z-index: 2; margin: 0; width: auto;
+    left: calc(var(--gut) + 64px + max(11.8 * clamp(36px, 4.4vw, 72px), 40.5 * clamp(16px, 1.15vw, 19px)) - 64px);
+    right: max(.4vw, calc(var(--gut) - 160px));
+    /* bottom-anchored like the copy (the hero bottom-aligns its text), so the model sits level with the words */
+    height: min(74svh, 760px); top: calc(88svh - min(74svh, 760px));
+    /* a short soft edge on the copy side */
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 12%); mask-image: linear-gradient(90deg, transparent 0, #000 12%);
+  }
+}
+
+/* labels: small, calm, sentence case on a soft pill */
+.s3-label.s3-l-sol {
+  font-size: 12.5px; letter-spacing: .005em; color: rgba(226, 236, 247, .86); text-shadow: none;
+  padding: 4px 10px 5px; border-radius: 999px; background: rgba(7, 11, 17, .62); border: 1px solid rgba(169, 214, 255, .16);
+}
+.s3-label.s3-l-sol[data-on="1"] { color: #fff3e2; border-color: rgba(255, 179, 92, .5); background: rgba(36, 22, 8, .7); }
+.s3-label.s3-l-core { color: #eaf4ff; border-color: rgba(169, 214, 255, .34); }
+@media (max-width: 1023px) { .s3-label.s3-l-sol { font-size: 11px; padding: 3px 8px 4px; } }
+
+/* the one-line reading of the model, centred under it */
+.sol-cap { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); z-index: 3; display: inline-flex; align-items: center; gap: 10px; max-width: min(92%, 560px); margin: 0;
+  padding: 8px 16px 9px 13px; border-radius: 999px; font-size: 13px; line-height: 1.35; color: rgba(226,236,247,.9); text-align: left;
+  background: rgba(7,11,17,.66); border: 1px solid rgba(169,214,255,.18); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  opacity: 0; animation: sol-cap-in .8s ease 2.6s forwards; }
+.sol-cap i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--ice); box-shadow: 0 0 8px rgba(169,214,255,.8); }
+@keyframes sol-cap-in { to { opacity: 1; } }
+@media (min-width: 1200px) { .sol-cap { bottom: 5%; } }
+@media (max-width: 639px) { .sol-cap { font-size: 12px; border-radius: 14px; } }
+@media (prefers-reduced-motion: reduce) { .sol-cap { animation: none; opacity: 1; } }
+
+/* phones on their side: the stacked miniature fits the short screen */
+@media (max-width: 1199px) and (orientation: landscape) and (max-height: 560px) { .sol-3d { height: min(60vw, 86svh); margin-top: -2.5rem; } }
+/* phones: the model stands above its caption instead of behind it */
+@media (max-width: 639px) {
+  .sol-3d { height: calc(min(84vw, 420px) + 40px); }
+  .sol-3d .s3-fill { inset: 0 0 48px; }
+}

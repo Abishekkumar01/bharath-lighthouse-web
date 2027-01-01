@@ -1,0 +1,39 @@
+/* the pointer: a bright point and a soft halo that follows it (components/layout/Cursor.tsx) */
+
+.cur { position: fixed; inset: 0; z-index: 2147483000; pointer-events: none; opacity: 0; transition: opacity .35s ease; }
+.cur[data-on="1"] { opacity: 1; }
+.cur > span { position: fixed; left: 0; top: 0; border-radius: 50%; pointer-events: none; will-change: transform; }
+
+/* point and ring blend by difference, so they read on dark film and light sections alike */
+.cur-dot {
+  width: 6px; height: 6px; margin: -3px 0 0 -3px;
+  background: #fff; mix-blend-mode: difference;
+  transition: width .3s cubic-bezier(.22,1,.36,1), height .3s cubic-bezier(.22,1,.36,1), opacity .25s;
+}
+.cur-ring {
+  width: 34px; height: 34px; margin: -17px 0 0 -17px;
+  border: 1px solid rgba(255, 255, 255, .62); mix-blend-mode: difference;
+  transition: border-color .35s ease, background-color .35s ease, opacity .25s;
+}
+/* a faint lamp-light under the ring: ice blue, very low */
+.cur-glow {
+  width: 34px; height: 34px; margin: -17px 0 0 -17px;
+  background: radial-gradient(circle, rgba(169, 214, 255, .16), rgba(169, 214, 255, 0) 70%);
+  opacity: .9; transition: opacity .35s ease;
+}
+
+.cur[data-hover="1"] .cur-ring { border-color: rgba(255, 255, 255, .32); background-color: rgba(255, 255, 255, .07); }
+.cur[data-hover="1"] .cur-glow { opacity: 1; }
+.cur[data-down="1"] .cur-ring { border-color: rgba(255, 255, 255, .85); }
+/* text fields keep the normal caret */
+.cur[data-text="1"] .cur-dot,
+.cur[data-text="1"] .cur-glow { opacity: 0; }
+.cur[data-text="1"] .cur-ring { opacity: .35; }
+
+/* the native arrow steps aside only where the custom pointer is running */
+html.has-cursor, html.has-cursor * { cursor: none !important; }
+html.has-cursor input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]),
+html.has-cursor textarea,
+html.has-cursor [contenteditable="true"] { cursor: text !important; }
+
+@media (hover: none), (pointer: coarse) { .cur { display: none; } }

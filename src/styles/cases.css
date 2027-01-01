@@ -1,0 +1,163 @@
+/* cases: case-study vignettes (components/cases/CaseVisual.tsx). Imported by that component. */
+
+.csv { position: relative; width: 100%; height: 100%;
+  background:
+    radial-gradient(ellipse 70% 60% at 22% 12%, rgba(61,139,255,.13), transparent 62%),
+    radial-gradient(ellipse 60% 70% at 92% 100%, rgba(169,214,255,.06), transparent 60%),
+    linear-gradient(180deg, #0d1016, #080a0e); }
+.csv-svg { display: block; width: 100%; height: 100%; font-family: var(--font-geist-sans), system-ui, sans-serif; }
+.csv-h { font-size: 11px; font-weight: 600; fill: #eef4ff; letter-spacing: .01em; }
+.csv-t { font-size: 8.5px; fill: rgba(206,220,238,.62); letter-spacing: .01em; }
+.csv-strong { fill: #dfeaff; font-weight: 500; }
+.csv-dim { fill: rgba(206,220,238,.42); }
+.csv-tile { fill: rgba(255,255,255,.035); stroke: rgba(255,255,255,.08); stroke-width: .8; }
+.csv-tile-hi { fill: rgba(61,139,255,.07); stroke: rgba(169,214,255,.22); }
+
+/* motion runs only while on screen */
+.csv[data-on="0"] *, .csv-reel[data-on="0"] * { animation-play-state: paused !important; }
+
+/* live dot */
+.csv-live circle { fill: #7fd1a8; animation: csv-blink 2.2s ease-in-out infinite; }
+.csv-dot { fill: #7fb6ff; }
+.csv-dot-warn { fill: #ff9aa8; animation: csv-blink 1.6s ease-in-out infinite; }
+@keyframes csv-blink { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+
+/* sparklines */
+.csv-spark { fill: none; stroke: #8cc4ff; stroke-width: 1.4; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: csv-draw 6s cubic-bezier(.65,0,.35,1) infinite; }
+.csv-spark-area { fill: none; stroke: rgba(140,196,255,.12); stroke-width: 6; stroke-linecap: round; }
+@keyframes csv-draw { 0% { stroke-dashoffset: 1; } 45%, 85% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: -1; } }
+
+/* toast */
+.csv-toast { animation: csv-toast 6s cubic-bezier(.22,1,.36,1) infinite; }
+.csv-toast rect { fill: rgba(16,20,27,.96); stroke: rgba(255,154,168,.35); stroke-width: .8; }
+@keyframes csv-toast { 0%, 30% { opacity: 0; transform: translateY(10px); } 40%, 82% { opacity: 1; transform: none; } 92%, 100% { opacity: 0; transform: translateY(-4px); } }
+
+/* solar */
+.csv-sun { fill: rgba(220,236,255,.14); stroke: rgba(220,236,255,.55); stroke-width: .8; animation: csv-sun 7s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes csv-sun { 0%, 100% { transform: scale(1); opacity: .8; } 50% { transform: scale(1.12); opacity: 1; } }
+.csv-roof { fill: none; stroke: rgba(206,220,238,.5); stroke-width: 1.2; stroke-linejoin: round; }
+.csv-house { fill: rgba(255,255,255,.04); stroke: rgba(206,220,238,.25); stroke-width: .8; }
+.csv-panels rect { fill: rgba(61,139,255,.35); stroke: rgba(169,214,255,.6); stroke-width: .5; animation: csv-panel 4s ease-in-out infinite; }
+@keyframes csv-panel { 0%, 100% { fill: rgba(61,139,255,.28); } 50% { fill: rgba(140,196,255,.6); } }
+.csv-track { stroke: rgba(255,255,255,.1); stroke-width: 2; stroke-linecap: round; }
+.csv-track-fill { stroke: #8cc4ff; stroke-width: 2; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: csv-track 6.4s cubic-bezier(.65,0,.35,1) infinite; }
+@keyframes csv-track { 0% { stroke-dashoffset: 1; } 80%, 92% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+.csv-step .csv-step-o { fill: #0b0e13; stroke: rgba(255,255,255,.18); stroke-width: 1; }
+.csv-step .csv-step-i { fill: rgba(255,255,255,.18); }
+.csv-step { animation: csv-step 6.4s linear infinite; }
+.csv-step .csv-step-i, .csv-step .csv-step-o, .csv-step .csv-ping { animation: inherit; animation-name: csv-step-dot; }
+.csv-step .csv-ping { animation-name: csv-ping; opacity: 0; }
+.csv-ping rect { fill: rgba(61,139,255,.14); stroke: rgba(169,214,255,.3); stroke-width: .6; }
+@keyframes csv-step { 0%, 100% { opacity: .55; } 8%, 90% { opacity: 1; } }
+@keyframes csv-step-dot { 0% { fill: rgba(255,255,255,.18); stroke: rgba(255,255,255,.18); } 6%, 92% { fill: #a9d6ff; stroke: #a9d6ff; } 100% { fill: rgba(255,255,255,.18); stroke: rgba(255,255,255,.18); } }
+@keyframes csv-ping { 0% { opacity: 0; } 6%, 22% { opacity: 1; } 32%, 100% { opacity: 0; } }
+
+/* estate */
+.csv-road { stroke: rgba(255,255,255,.07); stroke-width: 6; }
+.csv-shed { fill: rgba(255,255,255,.05); stroke: rgba(255,255,255,.1); stroke-width: .6; }
+.csv-shed-on { animation: csv-shed 9s ease-in-out infinite; }
+@keyframes csv-shed { 0% { fill: rgba(255,255,255,.05); stroke: rgba(255,255,255,.1); } 6%, 88% { fill: rgba(61,139,255,.42); stroke: rgba(169,214,255,.7); } 100% { fill: rgba(255,255,255,.05); stroke: rgba(255,255,255,.1); } }
+.csv-key-on { fill: rgba(61,139,255,.5); }
+.csv-key { fill: rgba(255,255,255,.08); stroke: rgba(255,255,255,.14); stroke-width: .6; }
+
+/* kpi */
+.csv-kpi { fill: #4f9dff; animation: csv-kpi 5s ease-in-out infinite; }
+.csv-kpi-low { fill: #ff9aa8; }
+@keyframes csv-kpi { 0%, 100% { filter: none; } 50% { fill-opacity: .55; } }
+.csv-kpi-ring { fill: none; stroke: #fff; stroke-width: 1; animation: csv-ring 8s steps(1) infinite; }
+@keyframes csv-ring { 0% { transform: translate(0, 0); } 25% { transform: translate(37.8px, 25.2px); } 50% { transform: translate(-25.2px, 50.4px); } 75% { transform: translate(12.6px, -25.2px); } }
+.csv-bar-bg { fill: rgba(255,255,255,.06); }
+.csv-bar { fill: #8cc4ff; transform-box: fill-box; transform-origin: left; animation: csv-bar 6s cubic-bezier(.22,1,.36,1) infinite; }
+@keyframes csv-bar { 0% { transform: scaleX(.2); opacity: .5; } 25%, 90% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(.2); opacity: .5; } }
+
+/* jobs */
+.csv-avatar { fill: rgba(61,139,255,.22); stroke: rgba(169,214,255,.45); stroke-width: .8; }
+.csv-tick circle { fill: rgba(127,209,168,.16); stroke: rgba(127,209,168,.7); stroke-width: .8; }
+.csv-tick path { fill: none; stroke: #9be0bf; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
+.csv-cand { animation: csv-cand 6s ease-in-out infinite; }
+.csv-cand .csv-tile { animation: inherit; animation-name: csv-cand-tile; }
+@keyframes csv-cand { 0%, 100% { opacity: .62; } 8%, 30% { opacity: 1; } 40% { opacity: .62; } }
+@keyframes csv-cand-tile { 0%, 100% { stroke: rgba(255,255,255,.08); } 8%, 30% { stroke: rgba(169,214,255,.45); } 40% { stroke: rgba(255,255,255,.08); } }
+.csv-match { animation: csv-match 6s ease-in-out infinite; }
+.csv-match rect { fill: rgba(127,209,168,.16); stroke: rgba(127,209,168,.55); stroke-width: .8; }
+@keyframes csv-match { 0%, 12% { opacity: 0; transform: translateY(4px); } 20%, 88% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+
+/* canal */
+.csv-river { fill: none; stroke: rgba(79,157,255,.28); stroke-width: 7; stroke-linecap: round; }
+.csv-canal { fill: none; stroke: rgba(79,157,255,.2); stroke-width: 3; stroke-linecap: round; }
+.csv-flow { fill: none; stroke: #a9d6ff; stroke-width: 1.4; stroke-linecap: round; stroke-dasharray: 3 11; animation: csv-flow 2.6s linear infinite; }
+.csv-flow-s { stroke-width: 1; stroke-dasharray: 2 9; animation-duration: 3.2s; }
+@keyframes csv-flow { to { stroke-dashoffset: -28; } }
+.csv-barrage { fill: #0b0e13; stroke: #a9d6ff; stroke-width: 1.2; }
+.csv-res { fill: rgba(79,157,255,.3); stroke: #8cc4ff; stroke-width: 1; }
+.csv-tank { fill: rgba(79,157,255,.15); stroke: rgba(169,214,255,.5); stroke-width: .8; animation: csv-tank 7s ease-in-out infinite; }
+@keyframes csv-tank { 0%, 100% { fill: rgba(79,157,255,.12); } 40%, 80% { fill: rgba(140,196,255,.7); } }
+
+/* reel (case-studies hero) */
+.csv-reel { position: relative; }
+.csv-reel-stage { position: relative; aspect-ratio: 16 / 9; border-radius: 20px; overflow: hidden; border: 1px solid rgba(255,255,255,.08);
+  box-shadow: 0 30px 80px -30px rgba(0,0,0,.8), 0 0 0 1px rgba(169,214,255,.03) inset; }
+.csv-reel-slide { position: absolute; inset: 0; opacity: 0; transform: scale(1.02); transition: opacity .9s cubic-bezier(.22,1,.36,1), transform 1.2s cubic-bezier(.22,1,.36,1); }
+.csv-reel-slide[data-show="1"] { opacity: 1; transform: none; }
+.csv-reel-cap { display: flex; flex-direction: column; gap: 4px; margin-top: 18px; min-height: 52px; }
+.csv-reel-client { font-size: 12.5px; letter-spacing: .06em; color: var(--ice); }
+.csv-reel-title { font-size: 16px; color: #eef4ff; }
+.csv-reel-dots { display: flex; gap: 8px; margin-top: 12px; }
+.csv-reel-dots button { width: 18px; height: 3px; border-radius: 3px; background: rgba(255,255,255,.16); transition: background .3s, width .4s cubic-bezier(.22,1,.36,1); }
+.csv-reel-dots button[data-on="1"] { width: 34px; background: var(--ice); }
+
+/* card media frame (index + detail) */
+.csv-frame { position: relative; aspect-ratio: 16 / 9; overflow: hidden; }
+.csv-frame-lg { aspect-ratio: 16 / 10; border-radius: 20px; border: 1px solid rgba(255,255,255,.08); box-shadow: 0 30px 80px -30px rgba(0,0,0,.8); }
+
+@media (prefers-reduced-motion: reduce) {
+  .csv-reel-slide { transition-duration: .4s; }
+}
+
+/* ---------- compact plates ----------
+   Each scene also carries a 240 x 190 plate with larger type (CaseVisual.tsx). Below the laptop
+   layout (under 1280px) the frames take their height from the plate, and any frame narrower than 400px swaps
+   to the compact plate, so labels never drop under about 11px on a phone or a two-up tablet card. */
+.csv-c { display: none; }
+.csv-c .csv-t { font-size: 9.5px; }
+.csv-c .csv-h { font-size: 12px; }
+@media (max-width: 1279px) {
+  .csv-frame, .csv-reel-stage { aspect-ratio: auto; container-type: inline-size; }
+  .csv-frame .csv, .csv-reel-stage .csv { height: auto; aspect-ratio: 16 / 9; }
+  .csv-frame-lg .csv { aspect-ratio: 16 / 10; }
+  .csv-reel-stage { display: grid; }
+  .csv-reel-slide { position: relative; inset: auto; grid-area: 1 / 1; min-width: 0; }
+  @container (max-width: 400px) {
+    .csv-frame .csv, .csv-reel-stage .csv { aspect-ratio: 24 / 19; }
+    .csv-w { display: none; }
+    .csv-c { display: block; }
+  }
+}
+@media (max-width: 1023px) {
+  .csv-frame-lg, .csv-reel-stage { border-radius: 16px; }
+  .csv-reel-cap { margin-top: 16px; min-height: 0; }
+  .csv-reel-title { font-size: 15.5px; line-height: 1.35; }
+  /* the reel's dots become real tap targets: the bar stays slim, the hit area is 40px tall */
+  .csv-reel-dots { gap: 4px; margin-top: 4px; margin-left: -4px; }
+  .csv-reel-dots button { position: relative; width: 26px; height: 40px; background: none; }
+  .csv-reel-dots button::before { content: ''; position: absolute; left: 4px; right: 4px; top: 50%; height: 3px; margin-top: -1.5px; border-radius: 3px; background: rgba(255,255,255,.16); transition: background .3s; }
+  .csv-reel-dots button[data-on="1"] { width: 42px; background: none; }
+  .csv-reel-dots button[data-on="1"]::before { background: var(--ice); }
+}
+
+
+/* ---------- case-study pages (app/case-studies): page-scoped overrides of shared kit parts ----------
+   Scoped by what only these pages contain: the hero reel (index) and the client panel (detail). */
+@media (max-width: 639px) {
+  /* outcome figures: one per row is right (values like "10 million" need the width), but tighter */
+  main:has(.case-client) .kit-stats { row-gap: 30px; }
+  main:has(.case-client) .kit-stats .kst-v { font-size: 36px; }
+  main:has(.case-client) .kit-stats .body-c { margin-top: 8px; }
+}
+
+/* phones on their side and short tablet windows: the hero copy and its plate sit side by side,
+   so the plate is not taller than the screen */
+@media (min-width: 700px) and (max-width: 1023px) and (max-height: 600px) {
+  main:is(:has(.csv-reel), :has(.case-client)) .kit-hero.has-aside { min-height: 0; }
+  main:is(:has(.csv-reel), :has(.case-client)) .kit-hero.has-aside > .grid { grid-template-columns: minmax(0, 11fr) minmax(0, 9fr); align-items: center; gap: 28px; padding-top: 96px; padding-bottom: 40px; }
+}

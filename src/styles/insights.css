@@ -1,0 +1,99 @@
+/* insights: phone and tablet layout for the Insights index and its articles (app/insights).
+   Everything here sits below the laptop layout (max-width: 1279px at most), so 1280 and wider is untouched.
+   Rules start at `main` so they outrank the base rules in story.css whatever order the sheets load in.
+   Shared kit parts (hero, stats, steps) are only ever adjusted under a page scope:
+     main:has(.ins-feat)     the Insights index
+     main:has(.ins-article)  an article */
+
+/* ---------- small labels: nothing under 11px below the laptop layout (phones, tablets either way up) ---------- */
+@media (max-width: 1279px) {
+  main .tk-label { font-size: 11px; letter-spacing: .16em; }
+  main .tk-meta { font-size: 11px; letter-spacing: .12em; }
+  main .ins-toc .n { font-size: 11px; }
+  main .ir-n { font-size: 11px; }
+  main .ir-idx { font-size: 11px; }
+  main .tl-kind { font-size: 11px; letter-spacing: .14em; }
+  main .ib-head { font-size: 11px; letter-spacing: .16em; }
+  main .ib-count { font-size: 11px; letter-spacing: .12em; }
+  main .ib-meta { font-size: 11px; letter-spacing: .1em; }
+  main .ib-read { font-size: 11px; letter-spacing: .12em; }
+  main .ib-month { font-size: 11px; letter-spacing: .1em; }
+  main .ins-loupe { font-size: 11px !important; }
+}
+@media (min-width: 1024px) and (max-width: 1279px) {
+  main .ib-topic { font-size: 10.5px; letter-spacing: .05em; }
+}
+
+@media (max-width: 1023px) {
+  /* ---------- hero board: shown on every screen, set for a narrow column ---------- */
+  main:has(.ins-feat) .kit-hero.has-aside > .grid { gap: 36px; }
+  main .ins-board { margin-left: 0; width: 100%; max-width: 540px; padding: 18px 16px 16px; border-radius: 18px; }
+  main .ib-stage { margin-top: 14px; }
+  main .ib-meta { margin-top: 14px; }
+  main .ib-title { font-size: 17px; }
+  main .ib-wires { height: 38px; margin-top: 12px; }
+  /* three topic names share a narrow row: sentence case keeps each inside its own column */
+  main .ib-topic { gap: 8px; font-size: 11.5px; letter-spacing: .01em; text-transform: none; line-height: 1.25; }
+  main .ib-axis { margin-top: 18px; }
+
+  /* ---------- reading path: the spine runs beside the steps, never through the words ---------- */
+  main:has(.ins-feat) .kit-steps { gap: 30px; }
+  main:has(.ins-feat) .kit-step { padding-left: 36px; }
+  main:has(.ins-feat) .kit-step .ks-node { position: absolute; left: 0; top: 2px; }
+  main:has(.ins-feat) .kit-step .ks-copy .kc-num { margin-top: 0; }
+  main:has(.ins-feat) .kit-step .ks-copy .body-c { max-width: 60ch; }
+
+  /* article hero: the photograph sits back so the headline reads on any crop */
+  main:has(.ins-article) .kit-hero .hero-media { filter: brightness(.55) saturate(.85); }
+}
+
+/* tablet and landscape phone: headline and board side by side */
+@media (min-width: 768px) and (max-width: 1023px) {
+  main:has(.ins-feat) .kit-hero.has-aside > .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 32px; }
+  /* with the board beside the headline the hero no longer needs a full screen of height */
+  main:has(.ins-feat) .kit-hero.has-aside { min-height: 0; }
+  main:has(.ins-feat) .kit-hero.has-aside > .grid { padding-top: 132px; padding-bottom: 56px; }
+  main .ins-board { margin-left: auto; }
+}
+
+@media (max-width: 767px) {
+  /* timeline: a slimmer gutter gives the copy the width */
+  main .tl-item { padding: 0 0 48px 34px; }
+  main .tl-link { left: 18px; width: 10px; }
+  main .tl-meta { gap: 10px 12px; }
+  main .tl-thumb { max-width: 420px; }
+  /* timeline links are tap targets on a phone */
+  main .tl-links { gap: 0 26px; margin-top: 8px; }
+  main .tl-links a { min-height: 40px; }
+  main .ins-point { padding-left: 22px; }
+
+  main:has(.ins-article) .prose-blh { font-size: 16.5px; line-height: 1.75; }
+  main:has(.ins-article) .prose-blh h2 { margin-top: 1.9em; }
+}
+
+@media (max-width: 639px) {
+  /* headline figures: a compact ledger, number beside its line, instead of four tall blocks */
+  main:has(.ins-feat) .kit-stats { row-gap: 0; }
+  main:has(.ins-feat) .kit-stat { display: grid; grid-template-columns: 46px minmax(0, 1fr); column-gap: 16px; align-items: center; padding: 18px 2px; }
+  main:has(.ins-feat) .kit-stat .kst-line { top: 0; }
+  main:has(.ins-feat) .kit-stat .kst-v { grid-row: 1 / span 2; font-size: 40px; }
+  main:has(.ins-feat) .kit-stat .body-c { margin-top: 0; max-width: none; font-size: 14.5px; line-height: 1.5; }
+  main:has(.ins-feat) .kit-stat .kst-tag { grid-column: 2; margin-top: 4px; }
+
+  /* library: topic filters on one swipeable line, arrows kept as full tap targets */
+  main .ir-chips { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); padding-right: 24px; }
+  main .ir-chips::-webkit-scrollbar { display: none; }
+  main .ir-chip { flex: none; padding: 13px 14px; letter-spacing: .12em; }
+  main .ins-rail-wrap .ir-chips + div { width: 100%; }
+  main .ins-rail-wrap .ir-chips + div .ir-btn:first-of-type { margin-left: auto; }
+}
+
+/* "More insights" under an article shares the kit's three-up grid with the related-links cards,
+   but its last line is a reading time and an arrow: those stay together on one line */
+@media (max-width: 1023px) {
+  main:has(.ins-article) .ins-more.kit-cards > .kit-card > a { gap: 26px; padding: 24px; }
+  main:has(.ins-article) .ins-more.kit-cards > .kit-card > a > span:last-child { flex-direction: row; align-items: center; gap: 8px; }
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  main:has(.ins-article) .ins-more.kit-cards > .kit-card > a { padding: 22px 20px; }
+}
