@@ -4,7 +4,7 @@
    chamfered tiles (the site's panel shape), a cool monochrome treatment for every tile but
    the one in focus, an ice rim on the focused tile, and a network of hairline "wires" between
    neighbouring tiles with signals travelling along them, so the gallery reads as one connected
-   body of work rather than a pile of photos. Raw WebGL2: two draw calls, DPR capped at 1.5,
+   body of work rather than a pile of photos. Raw WebGL2: two draw calls, DPR capped at 1.5 (2 on phones),
    sleeps when off-screen. */
 import React, { useEffect, useRef, useState } from 'react';
 
@@ -23,6 +23,8 @@ export interface GallerySphereProps<T extends SphereItem> {
   autoplay?: number;
   dim?: number;
   intro?: boolean;
+  /** phones: tiles are laid along one spiral and carry the photos in order, so stepping and autoplay walk through every photo once before any repeats */
+  sequence?: boolean;
   /** overlay rendered inside the sphere's root (it can read the --g-tile CSS variable: the focused tile's radius in px) */
   renderOverlay?: (item: T, index: number, moving: boolean, layout: SphereLayout) => React.ReactNode;
   onActiveChange?: (item: T, index: number) => void;
@@ -46,6 +48,7 @@ uniform float uTileRadius;
 uniform vec4 uSpin;
 uniform float uStretch;
 uniform float uShift;
+uniform float uFlat;
 out vec2 vUv;
 out float vFront;
 out float vItem;
@@ -65,7 +68,11 @@ void main() {
     offset += direction * dot(offset, direction) * amount;
   }
   vec3 world = normalize(center * uRadius + offset) * uRadius * (1.0 + 0.003 * center.z);
+  // phones: each photo is a flat plate resting on the globe, so its edges stay straight and the picture is not bowed
+  if (uFlat > 0.0) world = mix(world, center * uRadius + offset, uFlat);
   gl_Position = uProjection * vec4(world.xy, world.z - uCamera, 1.0);
+  // flat plates are depth-sorted by their centres, so a tilted neighbour can never cut across the photo in front
+  if (uFlat > 0.0) { vec4 c4 = uProjection * vec4(center.xy * uRadius, center.z * uRadius - uCamera, 1.0); gl_Position.z = c4.z / c4.w * gl_Position.w; }
   gl_Position.y += uShift * gl_Position.w;
   vUv = aCorner;
   vFront = center.z;
@@ -78,6 +85,7 @@ uniform sampler2D uAtlas;
 uniform float uCells;
 uniform float uInset;
 uniform float uChamfer;
+uniform float uRound;
 uniform float uDim;
 uniform float uReveal;
 uniform float uFocus0;
@@ -95,6 +103,8 @@ void main() {
   float tl = ((p.y - p.x) - (2.0 - uChamfer)) * 0.70710678;
   float br = ((p.x - p.y) - (2.0 - uChamfer)) * 0.70710678;
   float d = max(box, max(tl, br));
+  // phones: soft rounded corners instead of the chamfer
+  if (uRound > 0.0) { vec2 q = abs(p) - (1.0 - uRound); d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - uRound; }
   float aa = max(fwidth(d), 0.0001);
   float mask = 1.0 - smoothstep(-aa, aa, d);
   float alpha = mask * smoothstep(0.05, 0.45, vFront) * uReveal;
@@ -192,6 +202,15 @@ const sphere = (n: number) => {
   const golden = Math.PI * (3 - Math.sqrt(5));
   return Array.from({ length: n }, (_, i) => { const y = 1 - (2 * (i + 0.5)) / n; const r = Math.sqrt(1 - y * y); return [Math.cos(golden * i) * r, y, Math.sin(golden * i) * r]; });
 };
+/** points along one spiral from pole to pole (Saff & Kuijlaars): neighbours in the list are neighbours on the sphere */
+const spiral = (n: number) => {
+  let phi = 0;
+  return Array.from({ length: n }, (_, k) => {
+    const h = n > 1 ? -1 + (2 * k) / (n - 1) : 0; const r = Math.sqrt(Math.max(0, 1 - h * h));
+    if (k > 0 && k < n - 1) phi += 3.6 / Math.sqrt(n * (1 - h * h)); else if (k === n - 1) phi = 0;
+    return [Math.cos(phi) * r, -h, Math.sin(phi) * r];
+  });
+};
 const compile = (gl: WebGL2RenderingContext, type: number, src: string) => {
   const s = gl.createShader(type); if (!s) return null;
   gl.shaderSource(s, src); gl.compileShader(s);
@@ -211,7 +230,7 @@ const uniforms = (gl: WebGL2RenderingContext, p: WebGLProgram, names: string[]) 
 type Engine = { loadItems: (list: SphereItem[]) => void; wake: () => void };
 
 export default function GallerySphere<T extends SphereItem>({
-  items, count = 140, tileSize = 0.62, zoom = 1.1, pullBack = 1, stretch = 0.55, inertia = 0.6, autoplay = 4.5, dim = 0.5, intro = true,
+  items, count = 140, tileSize = 0.62, zoom = 1.1, pullBack = 1, stretch = 0.55, inertia = 0.6, autoplay = 4.5, dim = 0.5, intro = true, sequence = false,
   renderOverlay, onActiveChange, onItemClick, onMovingChange, controlRef, reserveTop, className = '', label = 'Gallery',
 }: GallerySphereProps<T>) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -220,8 +239,8 @@ export default function GallerySphere<T extends SphereItem>({
   const [active, setActive] = useState(0);
   const [moving, setMoving] = useState(true);
   const [layout, setLayout] = useState<SphereLayout>('side');
-  const settingsRef = useRef({ count, tileSize, zoom, pullBack, stretch, inertia, autoplay, dim, intro });
-  settingsRef.current = { count: clamp(Math.round(count), 12, 400), tileSize, zoom, pullBack, stretch, inertia, autoplay, dim, intro };
+  const settingsRef = useRef({ count, tileSize, zoom, pullBack, stretch, inertia, autoplay, dim, intro, sequence });
+  settingsRef.current = { count: clamp(Math.round(count), sequence ? 6 : 12, 400), tileSize, zoom, pullBack, stretch, inertia, autoplay, dim, intro, sequence };
   const itemsRef = useRef(items);
   itemsRef.current = items;
   const cbRef = useRef({ onActiveChange, onItemClick, onMovingChange, reserveTop });
@@ -236,7 +255,7 @@ export default function GallerySphere<T extends SphereItem>({
     const tileProg = link(gl, TILE_VS, TILE_FS);
     const wireProg = link(gl, WIRE_VS, WIRE_FS);
     if (!tileProg || !wireProg) return undefined;
-    const tu = uniforms(gl, tileProg, ['uOrientation', 'uProjection', 'uCamera', 'uRadius', 'uTileRadius', 'uSpin', 'uStretch', 'uShift', 'uAtlas', 'uCells', 'uInset', 'uChamfer', 'uDim', 'uReveal', 'uFocus0', 'uFocus1', 'uTone', 'uIce']);
+    const tu = uniforms(gl, tileProg, ['uOrientation', 'uProjection', 'uCamera', 'uRadius', 'uTileRadius', 'uSpin', 'uStretch', 'uShift', 'uFlat', 'uAtlas', 'uCells', 'uInset', 'uChamfer', 'uRound', 'uDim', 'uReveal', 'uFocus0', 'uFocus1', 'uTone', 'uIce']);
     const wu = uniforms(gl, wireProg, ['uOrientation', 'uProjection', 'uCamera', 'uRadius', 'uShift', 'uTime', 'uReveal', 'uFront', 'uSettle', 'uIce']);
 
     // tile quad grid (subdivided so the tiles bend with the sphere)
@@ -276,7 +295,7 @@ export default function GallerySphere<T extends SphereItem>({
       width: 1, height: 1, tiles: [] as number[][], assign: [] as number[], count: 0,
       orientation: qNorm([0.08, -0.3, 0, 1]), axis: [0, 1, 0], speed: settingsRef.current.intro ? 3.2 * gentle : 0,
       camera: 0, target: -1, front: 0, shown: -1, moving: true, reveal: 0, hovered: false, focused: false, idle: 0, settle: 0,
-      tilePx: 0, layout: 'side' as SphereLayout, shift: 0, started: false, reserve: 236, reserveAt: -1e9,
+      tilePx: 0, layout: 'side' as SphereLayout, shift: 0, phone: false, seq: false, started: false, reserve: 236, reserveAt: -1e9,
     };
     let raf = 0, timer = 0, last = 0, visible = false, near = false, alive = true, shiftShown = -1;
     let queued: SphereItem[] | null = null;
@@ -302,11 +321,12 @@ export default function GallerySphere<T extends SphereItem>({
 
     const layoutTiles = () => {
       const s = settingsRef.current;
-      if (s.count === S.count) return;
-      S.count = s.count; S.tiles = sphere(s.count);
+      if (s.count === S.count && s.sequence === S.seq) return;
+      S.count = s.count; S.seq = s.sequence; S.tiles = s.sequence ? spiral(s.count) : sphere(s.count);
       const n = Math.max(1, itemsRef.current.length); const usage = new Array(n).fill(0);
       S.assign = S.tiles.map(() => -1);
-      S.tiles.forEach((tile, i) => {
+      if (s.sequence) S.assign = S.tiles.map((_, i) => i % n);
+      else S.tiles.forEach((tile, i) => {
         const nb = S.tiles.map((o, j) => [j === i ? -2 : dot(tile, o), j]).sort((a, b) => b[0] - a[0]).slice(0, 6).map(([, j]) => S.assign[j]);
         let pick = -1;
         for (let k = 0; k < n; k++) { const c = (i + k) % n; if (nb.includes(c)) continue; if (pick < 0 || usage[c] < usage[pick]) pick = c; }
@@ -317,6 +337,7 @@ export default function GallerySphere<T extends SphereItem>({
       S.tiles.forEach((t, i) => data.set([t[0], t[1], t[2], S.assign[i]], i * 4));
       gl.bindBuffer(gl.ARRAY_BUFFER, tileBuf); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
       buildWires();
+      S.front = Math.min(S.front, S.count - 1);
       let first = -1, firstZ = -2;
       S.tiles.forEach((t, i) => { const z = rotate(S.orientation, t)[2]; if (S.assign[i] === 0 && z > firstZ) { firstZ = z; first = i; } });
       S.target = first;
@@ -366,7 +387,7 @@ export default function GallerySphere<T extends SphereItem>({
       const base = 0.46 * settingsRef.current.zoom * Math.min(1, S.width / S.height) * (S.height / 2);
       const side = Math.min(base, 0.13 * S.width);
       const mode: SphereLayout = S.width / 2 - side < 400 ? 'stacked' : 'side';
-      return { mode, px: mode === 'side' ? side : Math.min(base, 0.13 * S.height, 0.3 * S.width) };
+      return { mode, px: mode === 'side' ? side : S.phone ? Math.min(0.155 * S.height, 0.3 * S.width, 150) : Math.min(base, 0.13 * S.height, 0.3 * S.width) };
     };
     const restDistance = () => RADIUS + (tileRadius() * S.height) / (2 * Math.max(1, focus().px) * Math.tan(FOV / 2));
     const measure = () => {
@@ -434,7 +455,7 @@ export default function GallerySphere<T extends SphereItem>({
       gl.uniform1f(tu.uCamera, S.camera); gl.uniform1f(tu.uRadius, RADIUS); gl.uniform1f(tu.uTileRadius, tileRadius());
       gl.uniform4f(tu.uSpin, S.axis[0], S.axis[1], S.axis[2], S.speed); gl.uniform1f(tu.uStretch, s.stretch * gentle);
       gl.uniform1f(tu.uShift, S.shift); gl.uniform1f(tu.uCells, atlas.cells); gl.uniform1f(tu.uInset, 2 / atlas.cell);
-      gl.uniform1f(tu.uChamfer, 0.17); gl.uniform1f(tu.uDim, s.dim * (0.45 + 0.55 * S.settle)); gl.uniform1f(tu.uReveal, S.reveal);
+      gl.uniform1f(tu.uChamfer, 0.17); gl.uniform1f(tu.uRound, S.phone ? 0.13 : 0); gl.uniform1f(tu.uFlat, S.phone ? 1 : 0); gl.uniform1f(tu.uDim, s.dim * (0.45 + 0.55 * S.settle)); gl.uniform1f(tu.uReveal, S.reveal);
       const spacing = Math.sqrt((4 * Math.PI) / Math.max(1, S.count));
       gl.uniform1f(tu.uFocus0, Math.cos(spacing * 0.55)); gl.uniform1f(tu.uFocus1, Math.cos(spacing * 0.1));
       gl.uniform3f(tu.uTone, 0.016, 0.02, 0.028); gl.uniform3f(tu.uIce, 0.66, 0.84, 1.0);
@@ -461,7 +482,7 @@ export default function GallerySphere<T extends SphereItem>({
       const s = settingsRef.current;
       const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60; last = now;
       layoutTiles();
-      if (atlas.dirty && (atlas.pending <= 0 || now - atlas.uploaded > 280)) uploadAtlas();
+      if (atlas.dirty && (atlas.pending <= 0 || now - atlas.uploaded > (S.phone ? 1100 : 280))) uploadAtlas();
       if (S.started) S.reveal = Math.min(1, S.reveal + dt / (reduce ? 1.1 : 0.8));
       const minSide = Math.min(S.width, S.height);
       if (drag.active) {
@@ -496,7 +517,7 @@ export default function GallerySphere<T extends SphereItem>({
       S.camera += (target - S.camera) * (1 - Math.exp(-dt * 4.5));
       if (s.autoplay > 0 && !isMoving && !S.hovered && !S.focused) {
         S.idle += dt;
-        if (S.idle >= s.autoplay * (reduce ? 1.3 : 1)) { S.idle = 0; goTo(neighbor(S.front, [1, 0])); }
+        if (S.idle >= s.autoplay * (reduce ? 1.3 : 1)) { S.idle = 0; goTo(S.seq ? (S.front + 1) % S.tiles.length : neighbor(S.front, [1, 0])); }
       } else S.idle = 0;
       measure();
       if (S.layout === 'stacked' && now - S.reserveAt > 500) { S.reserveAt = now; S.reserve = cbRef.current.reserveTop?.() ?? 236; }
@@ -533,9 +554,12 @@ export default function GallerySphere<T extends SphereItem>({
     const onUp = (e: PointerEvent) => {
       if (!drag.active || e.pointerId !== drag.id) return;
       drag.active = false; canvas.releasePointerCapture?.(e.pointerId);
-      if (e.type === 'pointerup' && drag.moved < 6 && performance.now() - drag.start < 450) {
+      const touch = e.pointerType !== 'mouse';
+      if (e.type === 'pointerup' && drag.moved < (touch ? 14 : 6) && performance.now() - drag.start < (touch ? 600 : 450)) {
         const i = pick(e.clientX, e.clientY);
-        if (i >= 0 && i === S.front && !S.moving) activate(i); else if (i >= 0) goTo(i);
+        // a finger tap on the photo in front opens it even while the sphere is still easing the last few degrees
+        const atFront = i >= 0 && (touch ? i === nearest() && rotate(S.orientation, S.tiles[i])[2] > 0.985 : i === S.front && !S.moving);
+        if (atFront) activate(i); else if (i >= 0) goTo(i);
       }
       wake();
     };
@@ -546,22 +570,30 @@ export default function GallerySphere<T extends SphereItem>({
     };
     const onEnter = () => { S.hovered = true; };
     const onLeave = () => { S.hovered = false; wake(); };
-    const onFocusIn = () => { S.focused = true; };
+    // focus that arrives while the visitor is using a finger (a tap, or the full-size view handing focus back) is not keyboard focus:
+    // autoplay carries on once the finger lifts
+    let finger = false;
+    const onAnyPointer = (e: PointerEvent) => { finger = e.pointerType !== 'mouse'; if (finger && S.focused) { S.focused = false; wake(); } };
+    const onAnyKey = () => { finger = false; };
+    const onFocusIn = () => { if (!finger) S.focused = true; };
     const onFocusOut = (e: FocusEvent) => { if (root.contains(e.relatedTarget as Node | null)) return; S.focused = false; wake(); };
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      // phones and tablets render at up to 2x so the photo in focus stays sharp; laptops keep 1.5x
+      S.phone = window.innerWidth < 1024;
       S.width = Math.max(1, root.clientWidth); S.height = Math.max(1, root.clientHeight);
+      // 2x on phones; a tablet's larger canvas is held to about 2.4 megapixels (never below the laptop's 1.5x) so frames stay smooth
+      const dpr = Math.min(window.devicePixelRatio || 1, S.phone ? Math.max(1.5, Math.min(2, Math.sqrt(2.4e6 / (S.width * S.height)))) : 1.5);
       canvas.width = Math.round(S.width * dpr); canvas.height = Math.round(S.height * dpr);
       measure(); render(performance.now()); wake();
     };
 
     engineRef.current = { loadItems, wake };
-    if (controlRef) controlRef.current = { step: (dir) => goTo(neighbor(S.target >= 0 ? S.target : S.front, [dir, 0])) };
+    if (controlRef) controlRef.current = { step: (dir) => { const from = S.target >= 0 ? S.target : S.front; goTo(S.seq ? (from + dir + S.tiles.length) % S.tiles.length : neighbor(from, [dir, 0])); } };
 
     canvas.addEventListener('pointerdown', onDown); canvas.addEventListener('pointermove', onMove);
     canvas.addEventListener('pointerup', onUp); canvas.addEventListener('pointercancel', onUp);
     root.addEventListener('keydown', onKey); root.addEventListener('pointerenter', onEnter); root.addEventListener('pointerleave', onLeave);
-    root.addEventListener('focusin', onFocusIn); root.addEventListener('focusout', onFocusOut);
+    document.addEventListener('pointerdown', onAnyPointer, true); document.addEventListener('keydown', onAnyKey, true); root.addEventListener('focusin', onFocusIn); root.addEventListener('focusout', onFocusOut);
     const ro = new ResizeObserver(resize); ro.observe(root);
     const vis = new IntersectionObserver((es) => { visible = es.some((e) => e.isIntersecting); if (visible) { last = 0; wake(); } });
     vis.observe(root);
@@ -579,7 +611,7 @@ export default function GallerySphere<T extends SphereItem>({
       canvas.removeEventListener('pointerdown', onDown); canvas.removeEventListener('pointermove', onMove);
       canvas.removeEventListener('pointerup', onUp); canvas.removeEventListener('pointercancel', onUp);
       root.removeEventListener('keydown', onKey); root.removeEventListener('pointerenter', onEnter); root.removeEventListener('pointerleave', onLeave);
-      root.removeEventListener('focusin', onFocusIn); root.removeEventListener('focusout', onFocusOut);
+      document.removeEventListener('pointerdown', onAnyPointer, true); document.removeEventListener('keydown', onAnyKey, true); root.removeEventListener('focusin', onFocusIn); root.removeEventListener('focusout', onFocusOut);
       ro.disconnect(); vis.disconnect(); pre.disconnect();
       gl.deleteTexture(atlasTex); gl.deleteBuffer(cornerBuf); gl.deleteBuffer(indexBuf); gl.deleteBuffer(tileBuf); gl.deleteBuffer(wireBuf);
       gl.deleteVertexArray(tileVao); gl.deleteVertexArray(wireVao); gl.deleteProgram(tileProg); gl.deleteProgram(wireProg);
@@ -592,7 +624,7 @@ export default function GallerySphere<T extends SphereItem>({
 
   const current = items.length ? items[active % items.length] : null;
   return (
-    <div ref={rootRef} className={`g-sphere ${className}`} tabIndex={0} role="group" aria-roledescription="carousel" aria-label={current?.title ? `${label}: ${current.title}` : label} data-moving={moving} data-layout={layout}>
+    <div ref={rootRef} className={`g-sphere ${className}`} tabIndex={0} role="group" aria-roledescription="carousel" aria-label={current?.title ? `${label}: ${current.title}` : label} data-moving={moving} data-layout={layout} data-seq={sequence ? '1' : undefined}>
       <canvas ref={canvasRef} className="g-canvas" />
       {renderOverlay && current && <div className="g-overlay">{renderOverlay(current, active % items.length, moving, layout)}</div>}
     </div>

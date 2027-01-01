@@ -12,6 +12,7 @@ export default function Lightbox({ items, index, onIndex, onClose }: { items: Mo
   const [loaded, setLoaded] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
   const lastFocus = useRef<Element | null>(null);
+  const swipe = useRef<{ id: number; x: number; y: number } | null>(null);
   const n = items.length;
   const go = useCallback((d: number) => { if (index === null) return; onIndex((index + d + n) % n); audio.hover(); }, [index, n, onIndex]);
 
@@ -53,7 +54,16 @@ export default function Lightbox({ items, index, onIndex, onClose }: { items: Mo
     <div className="g-lb" data-on={shown ? '1' : '0'} role="dialog" aria-modal="true" aria-label={it.title}>
       <button className="g-lb-backdrop" aria-label="Close" tabIndex={-1} onClick={close} />
       <figure className="g-lb-frame" style={{ ['--ar' as string]: (it.w / it.h).toFixed(4) }}>
-        <div className="g-lb-media">
+        <div className="g-lb-media"
+          onPointerDown={(e) => { if (e.pointerType !== 'mouse') swipe.current = { id: e.pointerId, x: e.clientX, y: e.clientY }; }}
+          onPointerUp={(e) => {
+            // a sideways swipe with a finger turns to the next or previous photo
+            const s = swipe.current; swipe.current = null;
+            if (!s || s.id !== e.pointerId) return;
+            const dx = e.clientX - s.x, dy = e.clientY - s.y;
+            if (Math.abs(dx) > 44 && Math.abs(dx) > Math.abs(dy) * 1.4) go(dx < 0 ? 1 : -1);
+          }}
+          onPointerCancel={() => { swipe.current = null; }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img key={it.id} src={it.src} alt={it.title} width={it.w} height={it.h} onLoad={() => setLoaded(true)} data-loaded={loaded ? '1' : '0'} />
           <span className="g-lb-scan" aria-hidden />

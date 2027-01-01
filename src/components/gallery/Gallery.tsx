@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import GallerySphere, { type SphereControl, type SphereLayout } from './GallerySphere';
 import Lightbox from './Lightbox';
 import { audio } from '@/lib/audio';
@@ -41,6 +41,13 @@ export default function Gallery({ n = '04' }: { n?: string }) {
   const [lb, setLb] = useState<number | null>(null);
   const control = useRef<SphereControl | null>(null);
   const touched = useRef(0);
+  const chipsRef = useRef<HTMLDivElement>(null);
+  // phones and tablets: far fewer tiles (each photo sits on the sphere twice, on opposite sides) walked in order, so nothing repeats on screen
+  const [phone, setPhone] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 1023px)'); const on = () => setPhone(mq.matches);
+    on(); mq.addEventListener('change', on); return () => mq.removeEventListener('change', on);
+  }, []);
   const headRef = useRef<HTMLElement>(null);
   const reserveTop = useCallback(() => { const h = headRef.current; return h ? h.offsetTop + h.offsetHeight : 236; }, []);
   const items = useMemo(() => (filter === 'all' ? MOMENTS : MOMENTS.filter((m) => m.chapter === filter)), [filter]);
@@ -53,7 +60,12 @@ export default function Gallery({ n = '04' }: { n?: string }) {
     if (performance.now() - touched.current < 4000) audio.hover();
   }, []);
   const onItemClick = useCallback((_: Moment, i: number) => setLb(i), []);
-  const pick = (f: Filter) => { if (f === filter) return; touched.current = performance.now(); setActive(0); setFilter(f); };
+  const pick = (f: Filter, el?: HTMLElement) => {
+    // the chosen chip slides to the middle of its row (phones: the row scrolls sideways)
+    const row = chipsRef.current;
+    if (el && row && row.scrollWidth > row.clientWidth) row.scrollTo({ left: el.offsetLeft - (row.clientWidth - el.offsetWidth) / 2, behavior: 'smooth' });
+    if (f === filter) return; touched.current = performance.now(); setActive(0); setFilter(f);
+  };
   const step = (d: 1 | -1) => { touched.current = performance.now(); control.current?.step(d); };
   const head = filter === 'all' ? null : chapterOf(filter);
 
@@ -62,6 +74,10 @@ export default function Gallery({ n = '04' }: { n?: string }) {
       <div className="g-bg" aria-hidden />
       <GallerySphere
         items={items}
+        count={phone ? items.length * Math.max(2, Math.ceil(9 / Math.max(1, items.length))) : undefined}
+        sequence={phone}
+        tileSize={phone ? 0.92 : undefined}
+        autoplay={phone ? 3 : undefined}
         controlRef={control}
         reserveTop={reserveTop}
         label="Gallery"
@@ -80,12 +96,12 @@ export default function Gallery({ n = '04' }: { n?: string }) {
         <p className="body-c mt-5 max-w-[46ch] text-[15px] lg:text-[16px]">
           {head ? head.line + '.' : 'Summits with policymakers, MoUs with institutions, classrooms of future builders, and the honours that came with the work.'}
         </p>
-        <div className="g-chips" role="tablist" aria-label="Filter the gallery">
-          <button role="tab" aria-selected={filter === 'all'} data-on={filter === 'all' ? '1' : '0'} className="g-chip" onClick={() => pick('all')}>
+        <div className="g-chips" ref={chipsRef} role="tablist" aria-label="Filter the gallery">
+          <button role="tab" aria-selected={filter === 'all'} data-on={filter === 'all' ? '1' : '0'} className="g-chip" onClick={(e) => pick('all', e.currentTarget)}>
             All <span className="tabular-nums">{MOMENTS.length}</span>
           </button>
           {CHAPTERS.map((c) => (
-            <button key={c.id} role="tab" aria-selected={filter === c.id} data-on={filter === c.id ? '1' : '0'} data-live={current?.chapter === c.id ? '1' : '0'} className="g-chip" onClick={() => pick(c.id)}>
+            <button key={c.id} role="tab" aria-selected={filter === c.id} data-on={filter === c.id ? '1' : '0'} data-live={current?.chapter === c.id ? '1' : '0'} className="g-chip" onClick={(e) => pick(c.id, e.currentTarget)}>
               <span className="g-chip-dot" />{c.label} <span className="tabular-nums">{counts[c.id]}</span>
             </button>
           ))}
