@@ -5,7 +5,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Environment, Lightformer, PerformanceMonitor } from '@react-three/drei';
 import { EffectComposer, EffectGroup, Bloom, Noise, Vignette, ToneMapping, SMAA, FXAA } from '@react-three/postprocessing';
 import { ToneMappingMode, BlendFunction, type BloomEffect } from 'postprocessing';
-import { director, smooth, SUBJECT, updateDirector, WORLDS, type WorldId } from './director';
+import { director, smooth, SUBJECT, TOUCH, updateDirector, WORLDS, type WorldId } from './director';
 import { RIG } from './rig';
 import { assets } from './assets';
 import RingWorld from './worlds/RingWorld';
@@ -38,7 +38,9 @@ function Rig() {
   const drop = useRef(0);
   useFrame((_, dt) => {
     updateDirector();
-    const k = 1 - Math.exp(-Math.min(dt, 0.05) * 4.2);
+    // touch: the film position itself is eased (director), so the camera follows it exactly. A second easing here
+    // would let the camera lag behind the worlds' own moves, which shows as a wobble between the two
+    const k = TOUCH ? 1 : 1 - Math.exp(-Math.min(dt, 0.05) * 4.2);
     // on tall screens, re-centre shots that were composed off-centre for side text
     const asp = size.width / Math.max(1, size.height);
     const tall = THREE.MathUtils.clamp((1.25 - asp) / 0.6, 0, 1);
@@ -65,7 +67,8 @@ function Rig() {
     const aspect = size.width / Math.max(1, size.height);
     // phones: the mark opens (and closes) the film large, filling the width, rather than small in a tall dark frame
     const rh = director.rOf.hero ?? 0;
-    const big = tall * (director.chapter === 'hero' ? 1 - smooth(0.1, 0.19, rh) : director.chapter === 'close' ? 0.55 : 0);
+    // (it eases off exactly as the camera draws in, so the mark holds its size instead of shrinking and growing)
+    const big = tall * (director.chapter === 'hero' ? 0.72 * (1 - smooth(0.06, 0.31, rh)) : director.chapter === 'close' ? 0.55 : 0);
     // (less so on shorter phones and tablets, where the words below need the room)
     const fill = 0.82 - 0.34 * big * THREE.MathUtils.clamp((0.66 - asp) / 0.2, 0.35, 1);
     const fov = aspect < 1.25
@@ -247,7 +250,7 @@ export const debugFlag = (k: string) => DBG.has(k);
 
 /** Integrated GPUs (most laptops) get a lighter start; the monitor then adapts either way. */
 function gpuTier() {
-  if (typeof window === 'undefined') return { integrated: true, max: 1 };
+  if (typeof window === 'undefined') return { integrated: true, phone: false, max: 1, start: 1, min: 1 };
   let integrated = true;
   try {
     const c = document.createElement('canvas'); const g = c.getContext('webgl2') || c.getContext('webgl');
@@ -257,15 +260,33 @@ function gpuTier() {
     g?.getExtension('WEBGL_lose_context')?.loseContext();
   } catch { /* keep defaults */ }
   const dpr = window.devicePixelRatio || 1;
-  return { integrated, max: Math.min(dpr, integrated ? 1.25 : 2) };
+  // phones: a small, very dense screen. At 1.0 the picture is drawn at a third of the glass and looks soft, and a
+  // phone at 2.0 still draws about as many pixels as a laptop at 1.0, so phones start sharp (and step down only
+  // if frames drop)
+  const phone = window.matchMedia('(hover: none) and (pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820;
+  if (phone) {
+    const nav = navigator as Navigator & { deviceMemory?: number };
+    const strong = (nav.hardwareConcurrency || 4) >= 8 && (nav.deviceMemory ?? 8) >= 6;
+    return { integrated, phone, max: Math.min(dpr, 2), start: Math.min(dpr, strong ? 2 : 1.5), min: Math.min(dpr, 1.25) };
+  }
+  const max = Math.min(dpr, integrated ? 1.25 : 2);
+  return { integrated, phone, max, start: integrated ? Math.min(max, 1) : Math.min(max, 1.75), min: Math.min(max, 1) };
 }
+
+const STAGE_PARTS = [Studio, RingWorld, IndiaWorld, SoudhaWorld, CoreWorld, ComputeWorld, NetworkWorld, LogoWorld, IntroSilk];
 
 export default function Stage() {
   const tier = useMemo(gpuTier, []);
   // start sharp on capable GPUs, lighter on integrated ones; step down only if frames drop, recover when they return
-  const [dpr, setDpr] = useState(() => (tier.integrated ? Math.min(tier.max, 1) : Math.min(tier.max, 1.75)));
+  const [dpr, setDpr] = useState(() => tier.start);
+  const [built, setBuilt] = useState(1);
+  useEffect(() => {
+    if (built >= STAGE_PARTS.length) return;
+    let b = 0; const a = requestAnimationFrame(() => { b = requestAnimationFrame(() => setBuilt((n) => n + 1)); });
+    return () => { cancelAnimationFrame(a); cancelAnimationFrame(b); };
+  }, [built]);
   // never below the screen's own pixel grid (1.0): a soft picture reads as a fault, a slightly lower frame rate does not
-  const minDpr = Math.min(tier.max, 1);
+  const minDpr = tier.min;
   const lite = (tier.integrated || DBG.has('fxaa')) && !DBG.has('smaa');
   // Coming back to the home page from another page rebuilds the stage, and the warm-up renders every world once.
   // The loader hides that on a first visit; on a return visit nothing does, so the canvas stays invisible
@@ -298,16 +319,10 @@ export default function Stage() {
         <Rig />
         <LightRig />
         <Suspense fallback={null}>
-          <Studio />
-          <RingWorld />
-          <IndiaWorld />
-          <SoudhaWorld />
-          <CoreWorld />
-          <ComputeWorld />
-          <NetworkWorld />
-          <LogoWorld />
-          <IntroSilk />
-          <Warmup onShow={onShow} />
+          {/* the worlds are built one after another, a frame apart, so the loader keeps moving between them
+              (built in one go they hold the page still for the whole build, which shows on phones) */}
+          {STAGE_PARTS.slice(0, built).map((P, i) => <P key={i} />)}
+          {built >= STAGE_PARTS.length && <Warmup onShow={onShow} />}
         </Suspense>
         {!DBG.has('nopost') && (
           <EffectComposer multisampling={0} enableNormalPass={false}>

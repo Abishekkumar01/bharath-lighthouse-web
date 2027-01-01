@@ -160,3 +160,9 @@ html:not([data-intro-glow]):not([data-fog]) .tri-rad i { --tk: 0; transition-dur
   .beat.fit::before { inset: -40px -28px -30px; transform: none;
     background: linear-gradient(180deg, rgba(3,4,6,.88) 0%, rgba(3,4,6,.8) 62%, rgba(3,4,6,.45) 84%, rgba(3,4,6,0) 100%); }
 }
+
+/* upright phones and tablets: "Who we are" takes the headline's place under the mark, so the mark never has to
+   drop out of the way and come back (matches isTallFrame in three/director.ts) */
+@media (max-aspect-ratio: 4/5) and (max-width: 1023px) {
+  .beat.who-beat { top: auto !important; bottom: max(8vh, 56px); }
+}

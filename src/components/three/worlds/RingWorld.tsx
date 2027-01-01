@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { clamp, director, progressOf, smooth } from '../director';
+import { clamp, director, isTallFrame, progressOf, smooth } from '../director';
 import { buildRibbons, rng } from '../util';
 import { flowFragment, flowVertex } from '../shaders';
 import { MARK_B, MARK_DOTS } from '@/lib/logoData';
@@ -445,7 +445,8 @@ export default function RingWorld() {
       const tall = clamp((1.25 - st.size.width / Math.max(1, st.size.height)) / 0.6);
       const w = smooth(0.12, 0.2, r) * (1 - smooth(0.31, 0.37, r));
       root.current.position.x = director.chapter === 'hero' ? director.target.x * 0.82 * tall : 0;
-      root.current.position.y = -5.2 * tall * w;
+      // (upright phones have a camera path of their own, with the mark above the words: nothing to shift)
+      root.current.position.y = isTallFrame(st.size.width / Math.max(1, st.size.height)) ? 0 : -5.2 * tall * w;
     }
     // idle: the mark hangs in the air and turns a little toward the pointer
     if (mark.current) {

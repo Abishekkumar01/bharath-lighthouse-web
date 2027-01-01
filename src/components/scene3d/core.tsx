@@ -199,6 +199,9 @@ export function SceneCanvas({ children, mode = 'enter', className = '', camera, 
   const [dpr] = useState<[number, number]>(() => {
     if (typeof window === 'undefined') return [1, 1];
     const d = window.devicePixelRatio || 1;
+    // phones: small, dense screens; at 2.0 a scene still draws fewer pixels than on a laptop, and it reads sharp
+    const phone = window.matchMedia('(hover: none) and (pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820;
+    if (phone) return [1, Math.min(d, 2)];
     return gpuTier().integrated ? [1, Math.min(d, 1.5)] : [1, Math.min(d, 2)];
   });
 

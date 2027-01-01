@@ -146,7 +146,7 @@ export default function Home() {
               <span>Scroll to explore</span>
             </div>
           </Beat>
-          <Beat chapter="hero" from={0.17} to={0.33} className={sideL}>
+          <Beat chapter="hero" from={0.17} to={0.33} className={`${sideL} who-beat`}>
             <Ln i={0}><Cap n="01.1">Who we are</Cap></Ln>
             <Ln i={1} as="h2" className="title-c mt-6 !text-[clamp(26px,2.4vw,40px)]">We understand government before we architect AI</Ln>
             <Ln i={2} className="body-c mt-6">

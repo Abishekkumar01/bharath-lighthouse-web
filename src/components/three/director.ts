@@ -136,8 +136,22 @@ const HERO_SPLIT: Key[] = [
   ...CAMERA.hero.filter((k) => k[0] >= 0.18),
 ];
 
+/** Upright phones and tablets: one continuous move. The mark stays in the upper screen, above the words, and the
+ *  camera only draws closer; then it centres and goes through the gate. No sideways step, no drop and return. */
+const HERO_TALL: Key[] = [
+  [0, [0, 0.4, 25.1], [0, -2.92, 0], 34],
+  [0.12, [0, 0.36, 23.0], [0, -2.5, 0], 34],
+  [0.22, [0, 0.3, 20.2], [0, -2.3, 0], 34],
+  [0.31, [0, 0.22, 18.2], [0, -1.9, 0], 34],
+  [0.38, [0, 0.1, 12], [0, 0, 0], 38],
+  ...CAMERA.hero.filter((k) => k[0] >= 0.46),
+];
+/** true on a screen taller than 5:4 that is not a laptop window (the upright composition). */
+export const isTallFrame = (aspect: number) => aspect < 0.8 && (typeof window === 'undefined' || window.innerWidth < 1024);
+
 /** The hero's camera keys for a frame of this aspect (W/H). */
 export function heroKeys(aspect: number): Key[] {
+  if (isTallFrame(aspect)) return HERO_TALL;
   return heroLayout() === 'split' && aspect >= SPLIT_MIN_ASPECT ? HERO_SPLIT : CAMERA.hero;
 }
 
@@ -149,6 +163,47 @@ export const SUBJECT: Partial<Record<ChapterId, [number, number, number]>> = {
   network: [0, 0, 20],
   impact: [0, 0, -10],
 };
+
+/** true on phones and tablets (a finger, no hover) */
+export const TOUCH = typeof window !== 'undefined' && window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+
+/**
+ * Touch screens: the camera path as one flowing curve. Between keys the desktop path eases to rest at every key
+ * (right for a wheel, which scrolls in steps); under a finger that reads as stop-and-go. Here each coordinate
+ * follows a monotone cubic through the keys: speed carries across a key, a hold is still a hold, and the curve
+ * never overshoots a key.
+ */
+const flowCache = new WeakMap<Key[], { x: number[]; y: number[][]; m: number[][] }>();
+function flowOf(keys: Key[]) {
+  let f = flowCache.get(keys);
+  if (f) return f;
+  const n = keys.length, x = keys.map((k) => k[0]);
+  const y: number[][] = [], m: number[][] = [];
+  for (let c = 0; c < 7; c++) {
+    const v = keys.map((k) => (c < 3 ? k[1][c] : c < 6 ? k[2][c - 3] : k[3] ?? 40));
+    const d: number[] = [];
+    for (let i = 0; i < n - 1; i++) d.push((v[i + 1] - v[i]) / Math.max(1e-6, x[i + 1] - x[i]));
+    const t = new Array<number>(n).fill(0);
+    for (let i = 1; i < n - 1; i++) {
+      if (d[i - 1] * d[i] <= 0) continue; // a turn or a hold: come to rest
+      const h0 = x[i] - x[i - 1], h1 = x[i + 1] - x[i];
+      t[i] = (3 * (h0 + h1)) / ((2 * h1 + h0) / d[i - 1] + (h1 + 2 * h0) / d[i]); // weighted harmonic mean (Fritsch-Butland)
+    }
+    y.push(v); m.push(t); // ends rest: each chapter begins and ends under a veil or a held frame
+  }
+  f = { x, y, m }; flowCache.set(keys, f);
+  return f;
+}
+function sampleFlow(keys: Key[], r: number, pos: THREE.Vector3, tgt: THREE.Vector3) {
+  const { x, y, m } = flowOf(keys), n = x.length;
+  const rr = Math.min(x[n - 1], Math.max(x[0], r));
+  let i = 0; while (i < n - 2 && rr > x[i + 1]) i++;
+  const h = Math.max(1e-6, x[i + 1] - x[i]), t = (rr - x[i]) / h, t2 = t * t, t3 = t2 * t;
+  const a = 2 * t3 - 3 * t2 + 1, b = t3 - 2 * t2 + t, c = -2 * t3 + 3 * t2, d = t3 - t2;
+  const at = (k: number) => a * y[k][i] + b * h * m[k][i] + c * y[k][i + 1] + d * h * m[k][i + 1];
+  pos.set(at(0), at(1), at(2)); tgt.set(at(3), at(4), at(5));
+  return at(6);
+}
 
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
 function sampleKeys(keys: Key[], r: number, pos: THREE.Vector3, tgt: THREE.Vector3) {
@@ -212,7 +267,6 @@ const VEILS: { at: ChapterId; edge: 'start' | 'end'; len: number }[] = [
 /* Touch screens scroll natively: the page position arrives in uneven steps and stops dead when a finger lands.
    The film follows a gently eased copy of it there, so the camera and the copy glide instead of stepping.
    (With a mouse or trackpad the scroll itself is already eased, so the position is used as it is.) */
-const TOUCH = typeof window !== 'undefined' && window.matchMedia('(hover: none) and (pointer: coarse)').matches;
 let easedY = -1, easedAt = 0;
 function filmY() {
   const y = scrollState.y;
@@ -222,7 +276,7 @@ function filmY() {
   easedAt = now;
   // first frame, and jumps (a chapter link, a return to the top), land at once
   if (easedY < 0 || Math.abs(y - easedY) > (scrollState.vh || 1) * 1.6) easedY = y;
-  else easedY += (y - easedY) * (1 - Math.exp(-dt * 13));
+  else easedY += (y - easedY) * (1 - Math.exp(-dt * 7.5));
   if (Math.abs(y - easedY) < 0.25) easedY = y;
   return easedY;
 }
@@ -253,7 +307,7 @@ export function updateDirector() {
   director.r = r;
   director.world = WORLD_OF[active];
   const keys = active === 'hero' ? heroKeys(innerWidth / Math.max(1, innerHeight)) : CAMERA[active];
-  director.fov = sampleKeys(keys, r, director.pos, director.target);
+  director.fov = (TOUCH ? sampleFlow : sampleKeys)(keys, r, director.pos, director.target);
   let veil = 0;
   for (const v of VEILS) {
     if (v.at !== active) continue;
