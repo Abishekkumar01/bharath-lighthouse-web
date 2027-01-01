@@ -119,6 +119,12 @@ export default function Header() {
     return () => { removeEventListener('scroll', on); delete root.dataset.scrolled; };
   }, [isHome]);
   useEffect(() => { document.documentElement.style.overflow = menu ? 'hidden' : ''; }, [menu]);
+  // phones: the menu opens with the current section unfolded, or as a clean index of the whole site
+  useEffect(() => {
+    if (!menu) return;
+    const groups = NAV.filter((g) => g.items);
+    setFold(groups.findIndex((g) => g.items!.some((it) => it.href !== '/' && pathname === it.href.split('#')[0])));
+  }, [menu, pathname]);
   // the page's section tabs dock under the bar while it shows and take its place when it steps aside (CSS: html[data-hdr])
   useEffect(() => {
     const root = document.documentElement;
@@ -285,7 +291,7 @@ export default function Header() {
                 <div className="menu-body">
                   <ul className="grid gap-1">
                     {g.items!.map((it) => (
-                      <li key={it.href}><Link href={it.href} onClick={() => setMenu(false)} className="menu-link group flex items-baseline justify-between border-b border-[var(--line)] py-3"><span>{it.label}</span><span className="text-ice opacity-0 transition group-hover:opacity-100">→</span></Link></li>
+                      <li key={it.href}><Link href={it.href} onClick={() => setMenu(false)} aria-current={pathname === it.href ? 'page' : undefined} className="menu-link group flex items-baseline justify-between border-b border-[var(--line)] py-3"><span>{it.label}</span><span className="text-ice opacity-0 transition group-hover:opacity-100">→</span></Link></li>
                     ))}
                   </ul>
                 </div>
@@ -295,7 +301,7 @@ export default function Header() {
               <p className="menu-eyebrow">Explore</p>
               <ul className="grid gap-1">
                 {NAV.filter((g) => g.href).map((g) => (
-                  <li key={g.label}><Link href={g.href!} onClick={() => setMenu(false)} className="menu-link flex items-baseline justify-between border-b border-[var(--line)] py-3"><span>{g.label}</span></Link></li>
+                  <li key={g.label}><Link href={g.href!} onClick={() => setMenu(false)} aria-current={pathname === g.href ? 'page' : undefined} className="menu-link flex items-baseline justify-between border-b border-[var(--line)] py-3"><span>{g.label}</span></Link></li>
                 ))}
                 <li><Link href="/contact" onClick={() => setMenu(false)} className="menu-link flex border-b border-[var(--line)] py-3">Contact</Link></li>
               </ul>
@@ -307,6 +313,14 @@ export default function Header() {
               </div>
             </div>
           </div>
+        </div>
+        {/* phones: the two things people open a menu to do stay under the thumb */}
+        <div className="menu-dock">
+          <Link href="/contact" onClick={() => setMenu(false)} className="menu-dock-main">Talk to us<span aria-hidden>→</span></Link>
+          <a href={CONTACT.phoneHref} className="menu-dock-call" aria-label={`Call ${CONTACT.phone}`}>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 4h3.2l1.6 4.2-2 1.4a11 11 0 0 0 6.6 6.6l1.4-2 4.2 1.6V19a2 2 0 0 1-2 2A15 15 0 0 1 3 6a2 2 0 0 1 2-2Z" /></svg>
+            Call
+          </a>
         </div>
       </div>
     </>
